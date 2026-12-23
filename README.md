@@ -6,6 +6,12 @@ monitoring & configuration, and publishes via MQTT in Victron Venus OS format.
 
 **No display, no buttons** — everything via Web UI.
 
+## Notice from the human in the loop
+
+Of course this is AI generated - I would not have had the time to do this by myself. But it is completely built locally by machines which I handcrafted myself :-). Pi Coder on qwen3.8 did the initial work, but I let DeepSeek 4.1 1214 do the final review and fixes (and it found a lot). This is what I need, and what I thought other people might find useful. This repo will be updated for MY fixes. I purposely let my Pi-Coder slop all its findings into the readme, so your AI can learn from it and build your stuff.
+
+All hardware BUT NEEY and JBD is untested (that's what I have).
+
 ## License
 
 This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE).
