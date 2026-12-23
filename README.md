@@ -6,6 +6,13 @@ monitoring & configuration, and publishes via MQTT in Victron Venus OS format.
 
 **No display, no buttons** — everything via Web UI.
 
+## License
+
+This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE).
+Third-party libraries, protocol references, test-fixture sources and their
+license texts are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+and the [`licenses/`](licenses/) directory.
+
 ## Build & Flash
 
 ```bash
@@ -480,3 +487,6 @@ The protocol implementations and test fixtures are based on / validated against:
 - `fl4p/batmon-ha` — Daly protocol notes and fixtures
 - `syssi/esphome-jk-bms` / `syssi/esphome-seplos-bms` — JK and Seplos frame captures
 - `mr-manuel/venus-os_dbus-*` — Victron Venus OS MQTT topic layout
+
+Full third-party notices and license texts: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md),
+[`licenses/`](licenses/).

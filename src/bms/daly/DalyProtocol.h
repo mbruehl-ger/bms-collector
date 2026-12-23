@@ -12,7 +12,9 @@
  *     block at 0x0041 (62 regs)
  *
  * Framing is standard Modbus RTU: <id><03><bytecount><data><crc16-lo><crc16-hi>.
- * Reference: aiobmsble daly_bms, batmon-ha doc/dev/DALY_PROTOCOL.md.
+ * Reference: aiobmsble daly_bms (Apache-2.0, Copyright (c) 2024-present
+ * Patrick Loschmidt), batmon-ha doc/dev/DALY_PROTOCOL.md (MIT, Copyright
+ * (c) 2024 Fabian Schlieper). See THIRD_PARTY_NOTICES.md and licenses/.
  */
 namespace DalyProto {
 

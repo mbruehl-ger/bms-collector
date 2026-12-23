@@ -15,6 +15,9 @@
  *   3. Send READ 0x04 (Cell Voltages)
  *   4. Wait for response (timeout 2s)
  *   5. Data ready → IDLE until next query interval
+ *
+ * Protocol details cross-checked against syssi/esphome-jbd-bms (Apache-2.0).
+ * See THIRD_PARTY_NOTICES.md and licenses/.
  */
 class JbdDriver : public BmsDriver {
 public:

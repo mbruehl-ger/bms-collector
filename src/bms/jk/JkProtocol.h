@@ -22,6 +22,10 @@
 //   JK02_24S (legacy, firmware < 11): up to 24 cells, fields shifted by 32 bytes
 //
 // BLE service 0xFFE0, characteristic 0xFFE1 (write + notify).
+//
+// Reference: aiobmsble jikong_bms (Apache-2.0, Copyright (c) 2024-present
+// Patrick Loschmidt), syssi/esphome-jk-bms (Apache-2.0, Copyright syssi and
+// contributors). See THIRD_PARTY_NOTICES.md and licenses/.
 
 #define JK_SERVICE_UUID   0xFFE0
 #define JK_CHAR_UUID      0xFFE1

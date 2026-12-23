@@ -13,6 +13,9 @@
  *   device 1: PIA (0x1000, 34 bytes), PIB (0x1100, 52 bytes) for pack 1
  *
  * All responses are Modbus RTU frames parsed incrementally.
+ *
+ * Protocol reference: patman15/aiobmsble (Apache-2.0),
+ * syssi/esphome-seplos-bms (Apache-2.0). See THIRD_PARTY_NOTICES.md.
  */
 class SeplosDriver : public BmsDriver {
 public:

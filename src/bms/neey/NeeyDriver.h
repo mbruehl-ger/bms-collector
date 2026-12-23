@@ -13,6 +13,8 @@
  *   1. Send READ 0x02 (cell info, 300-byte response)
  *   2. Wait up to 2.5s; older GW firmware needs XOR checksum instead of sum
  *   3. Parse voltages, resistances, temperatures, balancing state and faults
+ *
+ * Protocol implementation written for BMS Collector; see THIRD_PARTY_NOTICES.md.
  */
 class NeeyDriver : public BmsDriver {
 public:

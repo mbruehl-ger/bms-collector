@@ -16,6 +16,9 @@
 //   RX: over STATUS + LEN + DATA
 //
 // Multi-byte payload fields are BIG-ENDIAN (MSB first).
+//
+// Protocol details cross-checked against syssi/esphome-jbd-bms (Apache-2.0,
+// Copyright syssi and contributors). See THIRD_PARTY_NOTICES.md and licenses/.
 
 #define JBD_START_BYTE  0xDD
 #define JBD_STOP_BYTE   0x77

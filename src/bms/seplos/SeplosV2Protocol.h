@@ -11,7 +11,9 @@
  *   CRC16-XMODEM(2 BE, over VER..DATA) | 0x0D
  *
  * The main data reply is command 0x61 ("single machine data").
- * Reference: aiobmsble seplos_v2_bms, syssi/esphome-seplos-bms.
+ * Reference: aiobmsble seplos_v2_bms (Apache-2.0, Copyright (c) 2024-present
+ * Patrick Loschmidt), syssi/esphome-seplos-bms (Apache-2.0, Copyright syssi and
+ * contributors). See THIRD_PARTY_NOTICES.md and licenses/.
  */
 namespace SeplosV2Proto {
 

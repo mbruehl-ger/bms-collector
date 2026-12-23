@@ -14,6 +14,9 @@
  *
  * All four replies are needed for a full sample; frames are reassembled
  * across BLE notifications.
+ *
+ * Protocol reference: patman15/aiobmsble (Apache-2.0).
+ * See THIRD_PARTY_NOTICES.md and licenses/.
  */
 class PaceDriver : public BmsDriver {
 public:

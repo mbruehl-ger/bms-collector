@@ -16,6 +16,9 @@
  * Both JK02_32S (firmware >= 11, up to 32 cells) and legacy JK02_24S
  * (firmware < 11, up to 24 cells) layouts are supported. BLE service 0xFFE0,
  * characteristic 0xFFE1 (write + notify).
+ *
+ * Protocol reference: patman15/aiobmsble (Apache-2.0),
+ * syssi/esphome-jk-bms (Apache-2.0). See THIRD_PARTY_NOTICES.md.
  */
 class JkDriver : public BmsDriver {
 public:

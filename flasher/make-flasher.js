@@ -57,6 +57,32 @@ const mergedBuf = fs.readFileSync(mergedPath);
 const b64 = mergedBuf.toString('base64');
 const size = mergedBuf.length;
 
+// Third-party notices / license texts embedded into the standalone flasher page.
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+const noticePaths = [
+  path.join(__dirname, '..', 'THIRD_PARTY_NOTICES.md'),
+  path.join(__dirname, '..', 'LICENSE'),
+  path.join(__dirname, '..', 'licenses', 'Apache-2.0.txt'),
+  path.join(__dirname, '..', 'licenses', 'MIT.txt'),
+  path.join(__dirname, '..', 'licenses', 'Zlib.txt'),
+  path.join(__dirname, '..', 'licenses', 'LGPL-2.1.txt'),
+];
+let thirdPartyText = '';
+for (const p of noticePaths) {
+  if (fs.existsSync(p)) {
+    thirdPartyText += '\n\n===== ' + path.relative(path.join(__dirname, '..'), p) + ' =====\n\n';
+    thirdPartyText += fs.readFileSync(p, 'utf8').trim();
+  }
+}
+const thirdPartyHtml = thirdPartyText
+  ? `<details class="card" style="margin-top:16px">
+      <summary style="cursor:pointer;font-weight:600">Third-party licenses &amp; notices</summary>
+      <pre style="white-space:pre-wrap;font-size:.72rem;line-height:1.4;max-height:420px;overflow:auto;color:var(--dim);margin-top:12px">${escHtml(thirdPartyText)}</pre>
+    </details>`
+  : '';
+
 let html = `<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -117,6 +143,7 @@ let html = `<!DOCTYPE html>
     </div>
     <div id="log"></div>
   </div>
+  ${thirdPartyHtml}
 </div>
 
 <script>

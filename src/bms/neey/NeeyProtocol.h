@@ -17,6 +17,9 @@
 //   n-1  1   end of frame (0xFF)
 //
 // Payload floats are IEEE-754 single precision, little endian.
+//
+// Protocol implementation written for BMS Collector from public protocol
+// descriptions; see THIRD_PARTY_NOTICES.md for project references.
 
 #define NEEY_SERVICE_UUID   0xFFE0
 #define NEEY_CHAR_UUID      0xFFE1

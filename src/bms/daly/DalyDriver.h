@@ -15,6 +15,9 @@
  *
  * BLE GATT is 0xFFF0/0xFFF1/0xFFF2 on older firmware; newer boards expose
  * 0xFF00/0xFF01/0xFF02 (handled by BleTransport's alternate service).
+ *
+ * Protocol reference: patman15/aiobmsble (Apache-2.0), fl4p/batmon-ha (MIT).
+ * See THIRD_PARTY_NOTICES.md and licenses/.
  */
 class DalyDriver : public BmsDriver {
 public:

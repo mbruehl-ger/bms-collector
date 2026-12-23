@@ -11,6 +11,9 @@
  * Query cycle:
  *   0x51 (info, optional) -> 0x61 (single machine data)
  * Frames are parsed incrementally (CRC16-XMODEM) and mapped to BmsData.
+ *
+ * Protocol reference: patman15/aiobmsble (Apache-2.0),
+ * syssi/esphome-seplos-bms (Apache-2.0). See THIRD_PARTY_NOTICES.md.
  */
 class SeplosV2Driver : public BmsDriver {
 public:

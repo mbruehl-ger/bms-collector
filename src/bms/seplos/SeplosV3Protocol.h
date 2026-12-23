@@ -12,7 +12,9 @@
  *
  * System data is read from device 0 (EIA 0x2000, EIB 0x2100, EIC 0x2200
  * coils); pack 1 data from device 1 (PIA 0x1000, PIB 0x1100).
- * Reference: aiobmsble seplos_bms, syssi/esphome-seplos-bms.
+ * Reference: aiobmsble seplos_bms (Apache-2.0, Copyright (c) 2024-present
+ * Patrick Loschmidt), syssi/esphome-seplos-bms (Apache-2.0, Copyright syssi and
+ * contributors). See THIRD_PARTY_NOTICES.md and licenses/.
  */
 namespace SeplosV3Proto {
 

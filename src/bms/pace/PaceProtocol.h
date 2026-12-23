@@ -10,7 +10,9 @@
  *   0x9A | TYPE(6 bytes, echoed in reply) | LEN(1) | DATA(LEN) |
  *   CRC16-Modbus(2 BE) | 0x9D
  *
- * Reference: aiobmsble pace_bms, BMS_BLE-HA issue #521.
+ * Reference: aiobmsble pace_bms (Apache-2.0, Copyright (c) 2024-present
+ * Patrick Loschmidt), BMS_BLE-HA issue #521 (Apache-2.0).
+ * See THIRD_PARTY_NOTICES.md and licenses/.
  */
 namespace PaceProto {
 
