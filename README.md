@@ -6,6 +6,18 @@ monitoring & configuration, and publishes via MQTT in Victron Venus OS format.
 
 **No display, no buttons** — everything via Web UI.
 
+## Firmware Download
+
+Prebuilt merged images for **v1.16** are committed under [`firmware/`](firmware/) — flash at `0x0` with DIO / 80 MHz / 4 MB:
+
+| Board | Image | Notes |
+|-------|-------|-------|
+| ESP32 classic (ESP-WROOM-32 / DevKitC / clones) | [`firmware/bms-collector-v1.16-esp32.bin`](firmware/bms-collector-v1.16-esp32.bin) | bootloader @ 0x1000, 4 MB layout |
+| ESP32-C3 SuperMini (ESP32-C3FN4) | [`firmware/bms-collector-v1.16-esp32c3.bin`](firmware/bms-collector-v1.16-esp32c3.bin) | bootloader @ 0x0, native USB-C |
+
+Both images are also available through the standalone web flashers (see [Build & Flash](#build--flash)).
+For custom builds and the latest source, build with PlatformIO as described below.
+
 ## Notice from the human in the loop
 
 Of course this is AI-generated — I would not have had the time to do this by myself. But it is completely built locally on machines I handcrafted myself :-). Pi-Coder on qwen3.8 did the initial work, but I let DeepSeek 4.1 1214 do the final review and fixes (and it found a lot). This is what I need, and what I thought other people might find useful. This repo will be updated with MY fixes. I purposely let my Pi-Coder slop all its findings into the README, so your AI can learn from it and build your stuff.
@@ -72,10 +84,17 @@ nohup node serve.js &   # ports 8090 (HTTP) + 8443 (HTTPS)
 - **Update `flasher/CHANGELOG.txt` before every flash!**
 
 ### merge.py layout (CRITICAL — do not change)
+Classic ESP32 (`esp32dev`):
 ```
 0xFF × 4KB @ 0x0         (dummy)
 bootloader @ 0x1000      (0x7000 bytes)
 partitions @ 0x8000      (0x8000 bytes — NOT 0x7000!)
+firmware @ 0x10000
+```
+ESP32-C3 (`esp32c3`) — the C3 ROM reads the bootloader from `0x0`:
+```
+bootloader @ 0x0         (padded to 0x8000)
+partitions @ 0x8000
 firmware @ 0x10000
 ```
 The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF000 which corrupts the bootloader.

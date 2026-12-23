@@ -142,7 +142,7 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
   .name-cell{min-width:0;flex-wrap:wrap;gap:4px}
   .col-del{width:30px}
   .col-query{width:94px}
-  .col-rssi{width:44px;font-size:10px}
+  .col-rssi{display:none}
   .q-badge{padding:2px 5px;font-size:9px}
   .query-cell{gap:3px}
   .legend{gap:6px}
