@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BMS Collector Web Flasher</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.55;
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3rem;
+      color: #1f2933;
+      background: #f7f8fa;
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 1.8rem; }
+    .sub { margin: 0 0 1.5rem; color: #52606d; }
+    .card {
+      background: #fff;
+      border: 1px solid #d9e2ec;
+      border-radius: 12px;
+      padding: 1.25rem 1.4rem;
+      margin: 1rem 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .flash { text-align: center; padding: 1.75rem 1.25rem; }
+    .note { border-left: 4px solid #d97706; }
+    .note strong { color: #92400e; }
+    ul { padding-left: 1.25rem; }
+    li { margin: 0.3rem 0; }
+    code { background: #eef2f7; border-radius: 4px; padding: 0.1em 0.35em; }
+    a { color: #0b63ce; }
+    .links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-top: 1rem; }
+    .muted { color: #61758a; font-size: 0.9rem; }
+  </style>
+  <script type="module"
+    src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module">
+  </script>
+</head>
+<body>
+  <h1>BMS Collector</h1>
+  <p class="sub">Browser-based firmware installer for ESP32, ESP32-C3 and ESP32-S3 boards.</p>
+
+  <div class="card">
+    <strong>Version 1.16</strong> &middot; merged factory images
+  </div>
+
+  <div class="card flash">
+    <esp-web-install-button manifest="manifest.json"></esp-web-install-button>
+    <p class="muted">
+      Connect your board over USB, click <em>Connect</em>, choose the serial port,
+      then click <em>Install BMS Collector</em>.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Before you flash</h2>
+    <ul>
+      <li>Use <strong>Chrome, Edge or Opera</strong> on desktop (Web Serial requires HTTPS).</li>
+      <li>The board is detected automatically: classic ESP32, ESP32-C3 or ESP32-S3.</li>
+      <li>Flashing replaces the firmware. Back up any existing data first.</li>
+      <li>Connect the board directly via USB; close other serial monitors.</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <strong>ESP32-S3 is untested.</strong>
+    The ESP32-S3 image is provided as-is and has not been validated on physical hardware yet.
+    The classic ESP32 and ESP32-C3 SuperMini images have been built and validated.
+  </div>
+
+  <div class="links">
+    <a href="https://github.com/mbruehl-ger/bms-collector">GitHub repository</a>
+    <a href="https://github.com/mbruehl-ger/bms-collector#readme">README / setup guide</a>
+    <a href="https://github.com/mbruehl-ger/bms-collector/tree/main/firmware">Manual .bin downloads</a>
+  </div>
+</body>
+</html>

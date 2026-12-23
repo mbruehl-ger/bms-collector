@@ -18,6 +18,8 @@ Prebuilt merged images for **v1.16** are committed under [`firmware/`](firmware/
 
 **Note:** The ESP32-S3 image is newly built but **untested on physical hardware** — please report issues. The classic ESP32 and ESP32-C3 SuperMini images have been built and validated on hardware.
 
+**One-click Web Flasher: [`https://mbruehl-ger.github.io/bms-collector/webflasher/`](https://mbruehl-ger.github.io/bms-collector/webflasher/)** — auto-detects the chip (ESP32 / ESP32-C3 / ESP32-S3) and flashes the selected image directly from the browser (Chrome/Edge/Opera over HTTPS). The source is in [`webflasher/`](webflasher/) (ESP Web Tools + `manifest.json`).
+
 All images are also available through the standalone web flashers (see [Build & Flash](#build--flash)).
 For custom builds and the latest source, build with PlatformIO as described below.
 
@@ -86,6 +88,7 @@ nohup node serve.js &   # ports 8090 (HTTP) + 8443 (HTTPS)
 - **Web Flasher (classic ESP32):** `https://<server-ip>:8444/bms-collector.html` (Chrome/Edge, Web Serial; if port 8443 is already in use, `serve.js` automatically falls back to 8444)
 - **Web Flasher (ESP32-C3 SuperMini):** `https://<server-ip>:8444/bms-collector-c3.html` (same 4 MB partition layout, but C3 bootloader starts at `0x0`; native USB-Serial/JTAG; build environment `esp32c3`)
 - **Web Flasher (ESP32-S3, untested):** `https://<server-ip>:8444/bms-collector-s3.html` (4 MB partition layout, bootloader @ `0x0`; native USB-Serial/JTAG; build environment `esp32s3`)
+- **Hosted Web Flasher (ESP Web Tools, GitHub Pages):** `https://mbruehl-ger.github.io/bms-collector/webflasher/` — single page for all three variants; auto-detects the chip and uses the downloadable bins from `firmware/` via `webflasher/manifest.json`
 - **CLI:** `pio run -t upload` (classic ESP32 in download mode: BOOT+RST), `pio run -e esp32c3 -t upload` (ESP32-C3 SuperMini over native USB-C), or `pio run -e esp32s3 -t upload` (ESP32-S3 over native USB-C)
 - Flash settings: **DIO / 80MHz / 4MB**
 - Partition layout: `partitions.csv` — two 1.75 MB OTA app slots (`app0` @ 0x10000,
