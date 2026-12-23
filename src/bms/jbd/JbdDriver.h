@@ -40,9 +40,11 @@ public:
         stateStartMs = millis();
         lastDataMs = 0;
         nextQueryMs = 0;      // every new connection starts querying immediately
+        readyAtMs = 0;
         got03 = false;
         got04 = false;
         newData = false;
+        queryAttempts = 0;
         parser.reset();
         authParser.reset();
         rxRoute = 0;
@@ -65,8 +67,18 @@ public:
         switch (state) {
             case ST_IDLE:
                 if (ble.isConnected() && (nextQueryMs == 0 || (int32_t)(now - nextQueryMs) >= 0)) {
-                    LOGF("[JBD] >>> startQuery (0x03+0x04)\n");
-                    startQuery();
+                    // Old JBD BLE modules (e.g. SP04S028/SP04S034) drop writes
+                    // sent right after CCCD subscribe. The official app waits
+                    // ~500 ms after subscribing and authenticates (FF AA) before
+                    // sending any DD query.
+                    if (readyAtMs == 0) { readyAtMs = now; break; }
+                    if (now - readyAtMs < 500) break;
+                    if (!authProbed) {
+                        startAuthProbe();
+                    } else {
+                        LOGF("[JBD] >>> startQuery (0x03+0x04)\n");
+                        startQuery();
+                    }
                 }
                 break;
 
@@ -91,9 +103,15 @@ public:
                     state = ST_SENDING_04;
                     stateStartMs = now;
                 } else if (now - stateStartMs > 2000) {
-                    if (!authProbed) {
-                        LOGLN("[JBD] >>> 0x03 TIMEOUT, probing JBD auth (FF AA)");
-                        startAuthProbe();
+                    if (queryAttempts < 3) {
+                        queryAttempts++;
+                        LOGF("[JBD] >>> 0x03 TIMEOUT, retry %u/3\n", (unsigned)queryAttempts);
+                        parser.reset();
+                        authParser.reset();
+                        rxRoute = 0;
+                        got03 = false;
+                        state = ST_SENDING_03;
+                        stateStartMs = now;
                     } else {
                         LOGLN("[JBD] >>> 0x03 TIMEOUT (no response)");
                         handleTimeout();
@@ -149,7 +167,7 @@ public:
             case ST_AUTH_WAIT_APPKEY:
                 processRx();
                 if (state == ST_AUTH_WAIT_APPKEY && now - stateStartMs > kAuthStepTimeoutMs)
-                    authFail("app-key timeout");
+                    authFallback("app-key timeout");
                 break;
 
             case ST_AUTH_SEND_RANDOM_USER:
@@ -273,6 +291,7 @@ private:
         stateStartMs = millis();
         got03 = false;
         got04 = false;
+        queryAttempts = 0;
         parser.reset();
         authParser.reset();
         rxRoute = 0;
@@ -306,6 +325,7 @@ private:
         rxRoute = 0;
         got03 = false;
         got04 = false;
+        queryAttempts = 0;
         state = ST_SENDING_03;
         stateStartMs = millis();
     }
@@ -313,6 +333,19 @@ private:
     void authFail(const char* reason) {
         LOGF("[JBD] >>> AUTH FAILED: %s\n", reason);
         handleTimeout();
+    }
+
+    // Some (newer) JBD modules do not implement the FF AA handshake and
+    // answer plain DD queries directly; fall back to the normal query path.
+    void authFallback(const char* reason) {
+        LOGF("[JBD] >>> AUTH not available (%s), falling back to plain query\n", reason);
+        parser.reset();
+        authParser.reset();
+        rxRoute = 0;
+        got03 = false;
+        got04 = false;
+        state = ST_SENDING_03;
+        stateStartMs = millis();
     }
 
     void handleAuthFrame(uint8_t cmd, const uint8_t* d, uint8_t len) {
@@ -329,6 +362,8 @@ private:
                     state = ST_AUTH_SEND_RANDOM_USER;
                 } else if (status == 0x02) {
                     authSuccess();
+                } else if (status == 0x01) {
+                    authFallback("app-key rejected");
                 } else {
                     authFail("app-key rejected");
                 }
@@ -547,12 +582,14 @@ private:
     uint32_t stateStartMs = 0;
     uint32_t lastDataMs = 0;
     uint32_t nextQueryMs = 0;
+    uint32_t readyAtMs = 0;
     uint32_t queryIntervalMs = 30000;
     bool got03 = false;
     bool got04 = false;
     bool newData = false;
     uint8_t rxRoute = 0;          // 0=search, 1=DD frame, 2=FF AA auth frame
     bool authProbed = false;
+    uint8_t queryAttempts = 0;
     uint8_t authPwdIdx = 0;
     uint8_t randomByte = 0;
 };
