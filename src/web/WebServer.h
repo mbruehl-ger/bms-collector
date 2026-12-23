@@ -68,10 +68,14 @@ public:
             }
 
             String apSsid;
+            String deviceName;
             {
                 StateLock lock;
                 apSsid = cfg.apSsid;
+                deviceName = cfg.deviceName;
             }
+            doc["deviceName"] = deviceName;
+            doc["hostname"] = Config::sanitizeHostname(deviceName);
             bool sta = wifi->isStaConnected();
             JsonObject w = doc.createNestedObject("wifi");
             w["mode"] = sta ? "sta" : "ap";
@@ -143,6 +147,8 @@ public:
             DynamicJsonDocument doc(1536);
             {
                 StateLock lock;
+                doc["deviceName"] = cfg.deviceName;
+                doc["hostname"] = Config::sanitizeHostname(cfg.deviceName);
                 doc["queryIntervalSec"] = cfg.queryIntervalSec;
                 doc["scanIntervalSec"] = cfg.scanIntervalSec;
                 doc["wifiSsid"] = cfg.wifiSsid;
@@ -162,7 +168,16 @@ public:
         // --- API: Config (POST) ---
         server.on("/api/config", HTTP_POST, [this]() {
             if (!checkAuth()) return;
+            bool nameChanged = false;
+            {
             StateLock lock;
+            if (server.hasArg("deviceName")) {
+                String n = Config::sanitizeDeviceName(server.arg("deviceName"));
+                if (n != cfg.deviceName) {
+                    cfg.deviceName = n;
+                    nameChanged = true;
+                }
+            }
             if (server.hasArg("queryIntervalSec")) {
                 long v = server.arg("queryIntervalSec").toInt();
                 cfg.queryIntervalSec = (uint32_t)constrain(v, 5L, 600L);
@@ -200,6 +215,8 @@ public:
                 cfg.webPassword = "";
             }
             cfg.save();
+            }
+            if (nameChanged) wifi->applyDeviceName();
             server.send(200, "text/plain", "OK");
         });
 

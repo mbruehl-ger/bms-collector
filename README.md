@@ -90,6 +90,11 @@ The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF00
 - **Version:** the Web UI header shows the running firmware version (from
   `src/Version.h`, also exposed as `version` in `/api/status`). The standalone
   flasher shows the same version and only the changes of the newest release.
+- **Device name:** each collector has its own changeable name in Settings
+  (default `bms-collector-<mac suffix>`). It is shown beside "BMS Collector" in
+  the Web UI header, used as the DHCP hostname, and advertised via mDNS as
+  `http://<hostname>.local/` (`/api/status` returns `deviceName` and
+  `hostname`; saving a name briefly reconnects WiFi so the router sees it).
 - **Web UI auth is optional:** default open (no password). A Basic-Auth username
   and password can be set in Settings → Security (or via `/api/config` POST).
 - **BLE scan shows all BLE advertisers** (no service filter). New devices appear
@@ -351,11 +356,11 @@ test/
 |----------|--------|-------------|
 | `/` | GET | HTML UI |
 | `/log` | GET | HTML log page (chunked) |
-| `/api/status` | GET | Firmware `version`, state, devices (`protocol`, `enabled`, `online`, `known`, `queryOk`, `querying`), WiFi status, MQTT status (`enabled`, `connected`, `broker`, `port`, `portalId`, `error`, `published`) |
+| `/api/status` | GET | Firmware `version`, `deviceName`, `hostname`, state, devices (`protocol`, `enabled`, `online`, `known`, `queryOk`, `querying`), WiFi status, MQTT status (`enabled`, `connected`, `broker`, `port`, `portalId`, `error`, `published`) |
 | `/api/bms` | GET | All BMS full data (JSON array; includes cell voltages/resistances, delta/avg voltage, temperatures, faults) |
 | `/api/bms/:mac` | GET | Single BMS |
-| `/api/config` | GET | Config (no WiFi password; includes `wifiPasswordSet`, `webAuthEnabled`) |
-| `/api/config` | POST | Form: `queryIntervalSec`, `scanIntervalSec`, `mqttEnabled`, `mqttBroker`, `mqttPort`, `mqttPortalId`, `webUser`, `webPassword`, `webPasswordClear` |
+| `/api/config` | GET | Config (no WiFi password; includes `deviceName`, `hostname`, `wifiPasswordSet`, `webAuthEnabled`) |
+| `/api/config` | POST | Form: `deviceName`, `queryIntervalSec`, `scanIntervalSec`, `mqttEnabled`, `mqttBroker`, `mqttPort`, `mqttPortalId`, `webUser`, `webPassword`, `webPasswordClear` |
 | `/api/wifi/scan` | GET | Starts/reports async scan: `{"scanning":bool,"networks":[{"ssid","rssi"}]}` |
 | `/api/wifi/connect` | POST | Form: `ssid`, `password` → 202 (async; credentials saved on success) |
 | `/api/scan` | POST | Force BLE scan now |

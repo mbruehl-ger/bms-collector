@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_mac.h>
 #include "../core/Mutex.h"
 
 #ifndef BMS_MAX_DEVICES
@@ -19,6 +20,9 @@ struct Config {
     // WiFi STA credentials (persisted only after a successful connection)
     String wifiSsid = "";
     String wifiPassword = "";
+
+    // Device identity (shown in the Web UI header and advertised on the network)
+    String deviceName = "";         // human-readable name; default bms-collector-<mac3>
 
     // AP fallback (active while STA is not connected)
     bool apEnabled = true;          // legacy key, AP is controlled by STA state
@@ -77,6 +81,53 @@ struct Config {
             out += c;
         }
         out.trim();
+        return out;
+    }
+
+    static String defaultDeviceName() {
+        uint8_t mac[6] = {0};
+        char buf[32];
+        if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
+            snprintf(buf, sizeof(buf), "bms-collector-%02x%02x%02x", mac[3], mac[4], mac[5]);
+        } else {
+            snprintf(buf, sizeof(buf), "bms-collector");
+        }
+        return String(buf);
+    }
+
+    static String sanitizeDeviceName(const String& in) {
+        String out;
+        out.reserve(32);
+        for (size_t i = 0; i < in.length() && out.length() < 32; i++) {
+            char c = in[i];
+            if ((uint8_t)c < 0x20 || (uint8_t)c >= 0x7F) continue;
+            out += c;
+        }
+        out.trim();
+        if (out.length() == 0) out = defaultDeviceName();
+        return out;
+    }
+
+    // DNS/DHCP-safe hostname derived from the human-readable device name:
+    // lowercase [a-z0-9-], max 31 chars, no leading/trailing or doubled hyphen.
+    static String sanitizeHostname(const String& in) {
+        String name = sanitizeDeviceName(in);
+        String out;
+        out.reserve(31);
+        bool lastDash = true;
+        for (size_t i = 0; i < name.length() && out.length() < 31; i++) {
+            char c = name[i];
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+                out += c;
+                lastDash = false;
+            } else if (!lastDash && out.length() < 31) {
+                out += '-';
+                lastDash = true;
+            }
+        }
+        while (out.length() > 0 && out.endsWith("-")) out.remove(out.length() - 1);
+        if (out.length() == 0) out = "bms-collector";
         return out;
     }
 
@@ -162,6 +213,7 @@ struct Config {
 
         wifiSsid = pref.getString("wifi_ssid", "");
         wifiPassword = pref.getString("wifi_pw", "");
+        deviceName = sanitizeDeviceName(pref.getString("dev_name", ""));
         apEnabled = pref.getBool("ap_en", true);
         apSsid = pref.getString("ap_ssid", "BLEBMS");
         apPassword = pref.getString("ap_pw", "admin123");
@@ -214,6 +266,7 @@ struct Config {
         if (!pref.begin("bmscfg", false)) return;
         pref.putString("wifi_ssid", wifiSsid);
         pref.putString("wifi_pw", wifiPassword);
+        pref.putString("dev_name", deviceName);
         pref.putBool("ap_en", apEnabled);
         pref.putString("ap_ssid", apSsid);
         pref.putString("ap_pw", apPassword);

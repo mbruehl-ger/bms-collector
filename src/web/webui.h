@@ -33,6 +33,10 @@ header{
 header h1{font-size:17px;font-weight:700;letter-spacing:.2px}
 .ver{font-size:10px;font-weight:800;letter-spacing:.4px;color:var(--muted);background:var(--panel);
   border:1px solid var(--border);padding:2px 7px;border-radius:999px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.device-name{font-size:12px;font-weight:700;color:var(--accent);background:rgba(90,169,255,.1);
+  border:1px solid rgba(90,169,255,.35);padding:2px 8px;border-radius:999px;max-width:220px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.device-name:empty{display:none}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
   font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;background:#33425b;color:#e6eefc}
 .badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
@@ -147,7 +151,7 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">B</span><h1>BMS Collector</h1><span class="ver" id="app-version">v)rawliteral" BMS_COLLECTOR_VERSION R"rawliteral(</span></div>
+  <div class="brand"><span class="logo">B</span><h1>BMS Collector</h1><span class="device-name" id="device-name"></span><span class="ver" id="app-version">v)rawliteral" BMS_COLLECTOR_VERSION R"rawliteral(</span></div>
   <div><span class="badge" id="state-badge">--</span></div>
   <div class="wifi-pill" id="wifi-info">--</div>
   <a class="top-link" href="/log">&#128203; Log</a>
@@ -209,6 +213,14 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
 
 <section>
   <h2>Settings</h2>
+  <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)">
+    <label>Device Name</label>
+    <div class="form-row" style="margin-top:0">
+      <input id="dev-name" maxlength="32" placeholder="bms-collector">
+      <button class="btn" style="flex:0 0 auto" onclick="saveDeviceName(this)">Save Name</button>
+    </div>
+    <div class="hint">Shown beside &ldquo;BMS Collector&rdquo; and advertised on the network as DHCP hostname and mDNS (<span id="dev-host">bms-collector.local</span>). Saving reconnects WiFi briefly to announce the new name.</div>
+  </div>
   <div style="display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
     <button class="tab-btn active" onclick="showTab('wifi',this)">WiFi</button>
     <button class="tab-btn" onclick="showTab('intervals',this)">Intervals</button>
@@ -304,6 +316,10 @@ async function refreshStatus() {
     if (s.version) {
       let ve = document.getElementById('app-version');
       if (ve) ve.textContent = 'v' + s.version;
+    }
+    if (s.deviceName || s.hostname) {
+      let de = document.getElementById('device-name');
+      if (de) de.textContent = s.deviceName || s.hostname;
     }
     bmsData = s.devices || [];
     let b = document.getElementById('state-badge');
@@ -540,6 +556,9 @@ function showTab(id, btn) {
 async function loadConfig() {
   try {
     let c = await api('/api/config');
+    document.getElementById('dev-name').value = c.deviceName || '';
+    let dh = document.getElementById('dev-host');
+    if (dh) dh.textContent = (c.hostname || 'bms-collector') + '.local';
     document.getElementById('wifi-ssid').value = c.wifiSsid || '';
     let pw = document.getElementById('wifi-pw');
     pw.value = '';
@@ -555,6 +574,22 @@ async function loadConfig() {
     wp.value = '';
     wp.placeholder = c.webAuthEnabled ? '(unchanged)' : '(none)';
   } catch (e) { console.error('config', e); }
+}
+
+async function saveDeviceName(btn) {
+  let name = document.getElementById('dev-name').value.trim();
+  if (!name) { alert('Please enter a device name'); return; }
+  let old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  try {
+    await api('/api/config', 'POST', {deviceName: name});
+    await loadConfig();
+    refreshStatus();
+    alert('Saved. The device reconnects to WiFi briefly to announce the new name.');
+  } catch (e) { alert('Error: ' + e.message); }
+  btn.disabled = false;
+  btn.textContent = old;
 }
 
 async function saveWifi(btn) {

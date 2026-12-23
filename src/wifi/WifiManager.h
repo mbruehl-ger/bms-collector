@@ -33,6 +33,10 @@ public:
     String getIp() const;
     String getStatus() const;
     String getLastConnectError() const { return lastConnectError; }
+    String getHostname() const { return hostname; }
+
+    // Persist a new device name and apply it to DHCP/mDNS (STA reconnects briefly).
+    void applyDeviceName();
 
     // Start a non-blocking connection attempt with credentials entered in the UI.
     // Returns false if input is invalid. Credentials are persisted only on success.
@@ -53,10 +57,15 @@ private:
     void stopAp();
     void startStaAttempt(const String& ssid, const String& password, bool pending);
     void pollScan();
+    void startMdns();
 
     bool staWasConnected = false;
     bool apOn = false;
     uint32_t staDisconnectedSinceMs = 0;
+    String hostname;
+    bool mdnsStarted = false;
+    bool nameReconnectPending = false;
+    uint32_t nameReconnectAtMs = 0;
 
     bool staAttemptActive = false;
     uint32_t staAttemptStartMs = 0;

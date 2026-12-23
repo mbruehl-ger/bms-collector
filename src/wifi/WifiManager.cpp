@@ -1,4 +1,6 @@
 #include "WifiManager.h"
+#include <ESPmDNS.h>
+#include <esp_netif.h>
 
 WifiManager wifiMgr;
 
@@ -7,6 +9,7 @@ void WifiManager::startAp() {
     String apSsid = cfg.apSsid.length() ? cfg.apSsid : String("BLEBMS");
     String apPass = cfg.apPassword.length() >= 8 ? cfg.apPassword : String("admin123");
     WiFi.softAP(apSsid.c_str(), apPass.c_str(), 6);
+    if (hostname.length()) WiFi.softAPsetHostname(hostname.c_str());
     apOn = true;
     LOGF("[WiFi] AP: %s (IP: %s)\n", WiFi.softAPSSID().c_str(),
          WiFi.softAPIP().toString().c_str());
@@ -25,19 +28,61 @@ void WifiManager::stopAp() {
     }
 }
 
+void WifiManager::startMdns() {
+    hostname = Config::sanitizeHostname(cfg.deviceName);
+    if (mdnsStarted) {
+        MDNS.end();
+        mdnsStarted = false;
+    }
+    if (!MDNS.begin(hostname.c_str())) {
+        LOGLN("[WiFi] mDNS start failed");
+        return;
+    }
+    MDNS.setInstanceName(cfg.deviceName.c_str());
+    MDNS.addService("http", "tcp", 80);
+    mdnsStarted = true;
+    LOGF("[WiFi] mDNS: http://%s.local/\n", hostname.c_str());
+}
+
 void WifiManager::begin() {
     WiFi.persistent(false);
+    // Hostname must be set BEFORE WiFi.mode(): mode() copies default_hostname
+    // into the STA netif once, so setting it afterwards leaves the ESP-xxxxxx
+    // default visible to the DHCP server / router.
+    hostname = Config::sanitizeHostname(cfg.deviceName);
+    WiFi.setHostname(hostname.c_str());
     WiFi.mode(WIFI_AP_STA);
-    WiFi.setHostname("bms-collector");
+    WiFi.setHostname(hostname.c_str());
+    esp_netif_t* staNetif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (staNetif) esp_netif_set_hostname(staNetif, hostname.c_str());
+    LOGF("[WiFi] Hostname: %s\n", hostname.c_str());
 
     // AP first, so the Web UI is reachable immediately (even while STA connects).
     startAp();
+    startMdns();
 
     if (cfg.wifiSsid.length() > 0) {
         LOGF("[WiFi] >>> boot STA connect to '%s' (async)\n", cfg.wifiSsid.c_str());
         startStaAttempt(cfg.wifiSsid, cfg.wifiPassword, false);
     } else {
         LOGLN("[WiFi] No STA credentials — AP only");
+    }
+}
+
+void WifiManager::applyDeviceName() {
+    hostname = Config::sanitizeHostname(cfg.deviceName);
+    LOGF("[WiFi] Applying device name '%s' (hostname %s)\n",
+         cfg.deviceName.c_str(), hostname.c_str());
+    WiFi.setHostname(hostname.c_str());
+    esp_netif_t* staNetif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (staNetif) esp_netif_set_hostname(staNetif, hostname.c_str());
+    if (apOn) WiFi.softAPsetHostname(hostname.c_str());
+    startMdns();
+    // The router learns the DHCP hostname on connect; reconnect STA briefly
+    // (deferred so the HTTP response is delivered first).
+    if (WiFi.status() == WL_CONNECTED && cfg.wifiSsid.length() > 0) {
+        nameReconnectPending = true;
+        nameReconnectAtMs = millis() + 800;
     }
 }
 
@@ -57,6 +102,17 @@ void WifiManager::loop() {
 
     // --- scan state ---
     pollScan();
+
+    // --- deferred STA reconnect to announce a changed hostname ---
+    if (nameReconnectPending && (int32_t)(now - nameReconnectAtMs) >= 0) {
+        nameReconnectPending = false;
+        if (WiFi.status() == WL_CONNECTED && cfg.wifiSsid.length() > 0) {
+            LOGLN("[WiFi] >>> Reconnecting STA to announce new hostname");
+            staWasConnected = false;
+            staDisconnectedSinceMs = 0;
+            startStaAttempt(cfg.wifiSsid, cfg.wifiPassword, false);
+        }
+    }
 
     // --- deferred connect request (allows the HTTP response to flush first) ---
     if (connectQueued && (int32_t)(now - connectQueuedAtMs) >= 0) {
@@ -93,6 +149,7 @@ void WifiManager::loop() {
                 pendingPassword = "";
             }
             stopAp();
+            startMdns();
         }
     } else if (staWasConnected) {
         // Give the STA link a short grace period (e.g. after mode switch).
