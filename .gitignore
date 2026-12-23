@@ -1,0 +1,18 @@
+# PlatformIO build artifacts
+.pio/
+build/
+
+# Generated flasher artifacts
+flasher/.cert/
+flasher/bms-collector.html
+flasher/bms-collector-merged.bin
+flasher/*.bin
+flasher/node_modules/
+
+# Local logs / runtime files
+*.log
+*.pid
+
+# OS / editor junk
+.DS_Store
+Thumbs.db

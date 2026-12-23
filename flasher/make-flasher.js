@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+/**
+ * make-flasher.js — erzeugt SELF-CONTAINED HTML-Flasher für BMS Collector
+ *
+ * Aufruf:
+ *   node make-flasher.js [output.html]
+ */
+const fs = require('fs');
+const path = require('path');
+
+const bundleCandidates = [
+  process.env.ESPTOOL_BUNDLE,
+  path.join(__dirname, 'node_modules', 'esptool-js', 'bundle.js'),
+  path.join(process.cwd(), 'node_modules', 'esptool-js', 'bundle.js'),
+].filter(Boolean);
+const bundlePath = bundleCandidates.find(p => fs.existsSync(p));
+if (!bundlePath) {
+  console.error('esptool-js bundle.js not found. Set ESPTOOL_BUNDLE or install esptool-js locally.');
+  process.exit(1);
+}
+const ESPTOOL_BUNDLE_RAW = fs.readFileSync(bundlePath, 'utf8');
+
+function bundleToGlobalScript(src) {
+  const m = src.match(/export\s*\{([^}]+)\}/);
+  if (!m) {
+    // Already in global script format (e.g. extracted from an existing flasher)
+    if (src.includes('globalThis.')) return src;
+    throw new Error('Export-Statement nicht gefunden');
+  }
+  const pairs = m[1].split(',').map(s => s.trim()).filter(Boolean)
+    .map(p => {
+      const mm = p.match(/^\s*(\w+)\s+as\s+(\w+)\s*$/);
+      if (!mm) throw new Error('Unerwartetes Export: ' + p);
+      return { local: mm[1], exp: mm[2] };
+    });
+  const code = src.replace(m[0], '')
+    + '\n' + pairs.map(p => `globalThis.${p.exp} = ${p.local};`).join('\n') + '\n';
+  return code;
+}
+const BUNDLE = bundleToGlobalScript(ESPTOOL_BUNDLE_RAW);
+
+const out = process.argv[2] || path.join(__dirname, 'bms-collector.html');
+const title = 'BMS Collector';
+const subtitle = 'ESP32 (ESP-WROOM-32) — JBD BLE BMS Collector';
+
+// Build timestamp (from merged binary mtime)
+const mergedPath0 = path.join(__dirname, 'bms-collector-merged.bin');
+const buildTime = new Date(fs.statSync(mergedPath0).mtime).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' });
+
+// Read changelog if present
+const changelogPath = path.join(__dirname, 'CHANGELOG.txt');
+const changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8').trim() : '';
+
+// Read merged binary
+const mergedPath = path.join(__dirname, 'bms-collector-merged.bin');
+const mergedBuf = fs.readFileSync(mergedPath);
+const b64 = mergedBuf.toString('base64');
+const size = mergedBuf.length;
+
+let html = `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  :root { --bg:#101418; --card:#1a2129; --fg:#e8eef4; --dim:#8b98a5; --acc:#3b82f6; --ok:#22c55e; --err:#ef4444; --warn:#eab308; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--fg);
+         font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .sub { color: var(--dim); margin-bottom: 20px; font-size: .95rem; }
+  .card { background: var(--card); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+  .steps li { margin-bottom: 8px; line-height: 1.45; }
+  button { background: var(--acc); border: 0; color: white; font-size: 1rem; padding: 12px 22px;
+           border-radius: 8px; cursor: pointer; font-weight: 600; margin-right: 10px; }
+  button:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+  #log { background: #0a0e12; border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace;
+         font-size: .8rem; height: 260px; overflow-y: auto; white-space: pre-wrap; color: #c9d4de; margin-top: 14px; }
+  .badge { display:inline-block; background:#233042; color:#9ecbff; border-radius:6px; padding:2px 8px;
+           font-size:.75rem; font-family:ui-monospace,monospace; margin-right:6px; }
+  .note { color: var(--warn); font-size:.85rem; margin-top: 10px; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  table { border-collapse: collapse; font-size:.85rem; } td { padding: 3px 12px 3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>\u{1F504} ${title} — Flasher</h1>
+  <div class="sub">${subtitle}</div>
+
+  <div class="card">
+    <ol class="steps">
+      <li>ESP32 Devkit per <b>USB</b> anschließen (CP2102/CH340 USB-Serial).</li>
+      <li>Im Browser unten <b>"Port wählen"</b> klicken &amp; die USB-Serial-Schaltfläche auswählen.</li>
+      <li><b>"Flashen"</b> klicken — nach ~30s ist der Flash fertig. Board startet automatisch neu.</li>
+      <li>Nach dem Flash: Board verbindet sich mit WiFi (oder startet AP <b>BLEBMS</b>, Pass: <b>admin123</b>).</li>
+    </ol>
+    <table>
+      <tr><td><b>Image:</b></td><td><span class="badge">bms-collector-merged.bin @ 0x0</span></td></tr>
+      <tr><td><b>Layout:</b></td><td>0xFF@0x0 + Bootloader@0x1000 + Partitions@0x8000 + App@0x10000</td></tr>
+      <tr><td><b>Größe:</b></td><td>${(size/1024).toFixed(0)} KB (4MB Flash)</td></tr>
+      <tr><td><b>Flash:</b></td><td>DIO / 80MHz / 4MB</td></tr>
+      <tr><td><b>Build:</b></td><td><span class="badge">${buildTime}</span></td></tr>
+    </table>
+    ${changelog ? `<div style="margin-top:14px; padding:12px; background:#0d1117; border-radius:8px; font-size:.85rem; line-height:1.5; white-space:pre-wrap; border-left:3px solid var(--acc);"><b>Changelog:</b>\n${changelog}</div>` : ''}
+    <div class="note" id="warn" style="display:none"></div>
+    <label style="margin-top:12px; display:block; font-size:.9rem; color:var(--dim)">
+      <input type="checkbox" id="chkErase" checked style="vertical-align:middle">
+      Chip-Erase vor dem Flashen (loescht gesamten 4MB-Flash, dauert ~30s)
+    </label>
+    <div style="margin-top:14px">
+      <button id="btnPort" disabled>Port wählen …</button>
+      <button id="btnFlash" disabled>Flashen</button>
+    </div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+/*esptool-js-bundle*/
+</script>
+<script>
+const B64 = "${b64}";
+const ADDR = 0x0;
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+const logEl = document.getElementById('log');
+function log(msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+const btnPort  = document.getElementById('btnPort');
+const btnFlash = document.getElementById('btnFlash');
+
+if (navigator.serial) {
+  btnPort.disabled = false;
+} else {
+  document.getElementById('warn').style.display = 'block';
+  document.getElementById('warn').textContent =
+    'Dein Browser unterstützt Web Serial NICHT. Bitte Chrome oder Edge (>= 89) verwenden.';
+  log('Web Serial nicht verfügbar — Chrome/Edge verwenden.', 'err');
+}
+
+let port = null;
+const ESPLoader = globalThis.ESPLoader;
+const Transport = globalThis.Transport;
+
+btnPort.onclick = async () => {
+  try {
+    port = await navigator.serial.requestPort();
+    btnPort.textContent = 'Port gewählt ✓';
+    btnFlash.disabled = false;
+    const v = (port.getInfo() || {}).usbVendorId;
+    log('Port gewählt (USB-Vendor: ' + (v != null ? '0x' + v.toString(16) : 'n/a') + ')');
+  } catch (e) { log('Port-Auswahl abgebrochen: ' + e.message, 'err'); }
+};
+
+btnFlash.onclick = async () => {
+  btnFlash.disabled = true;
+  btnPort.disabled = true;
+  logEl.innerHTML = '';
+  log('--- Flash-Beginn ---');
+  try {
+    const transport = new Transport(port, true);
+    const loader = new ESPLoader({
+      transport,
+      baudrate: 921600,
+      debugLogging: false,
+      terminal: { clean() {}, writeLine: (d) => log(d), write: (d) => log(d) },
+    });
+    log('Verbinde (Board wird in den Boot-Loader gebracht)…');
+    const chipName = await loader.main();
+    log('Chip erkannt: ' + chipName, 'ok');
+
+    const fileArray = [{ data: b64ToBytes(B64), address: ADDR }];
+    log('Schreibe merged image (' + (fileArray[0].data.length/1024).toFixed(0) + ' KB)…');
+    await loader.writeFlash({
+      fileArray,
+      flashMode: 'dio',
+      flashFreq: '80m',
+      flashSize: '4MB',
+      eraseAll: document.getElementById('chkErase').checked,
+      compress: true,
+      reportProgress: (fi, written, total) => {
+        log('  ' + ((written / total) * 100).toFixed(1) + '%');
+      },
+    });
+    log('Geschrieben. Reset…', 'ok');
+    await loader.after('hard_reset');
+    log('=== FERTIG ===', 'ok');
+    log('Board startet neu. WiFi: STA (gespeichert) oder AP "BLEBMS"/"admin123".', 'ok');
+  } catch (e) {
+    log('FEHLER: ' + (e && e.message ? e.message : String(e)), 'err');
+    log('Tipp: BOOT-Taster HALTEN + EN/RST drücken (und BOOT loslassen) = manueller Download-Modus.', 'err');
+  } finally {
+    btnFlash.disabled = false;
+    btnPort.disabled = false;
+  }
+};
+</script>
+</body>
+</html>`;
+
+html = html.replace('/*esptool-js-bundle*/', () => BUNDLE);
+
+fs.writeFileSync(out, html);
+const kb = (fs.statSync(out).size / 1024).toFixed(0);
+console.log(`OK: ${out} (${kb} KB)`);

@@ -1,0 +1,292 @@
+#pragma once
+#include "../BmsDriver.h"
+#include "../BleTransport.h"
+#include "JbdProtocol.h"
+#include "../../core/Log.h"
+#include <Arduino.h>
+
+/**
+ * JBD BMS driver — non-blocking protocol state machine.
+ * Uses the global BleTransport singleton.
+ *
+ * Query sequence per poll cycle:
+ *   1. Send READ 0x03 (Basic System Info)
+ *   2. Wait for response (timeout 2s)
+ *   3. Send READ 0x04 (Cell Voltages)
+ *   4. Wait for response (timeout 2s)
+ *   5. Data ready → IDLE until next query interval
+ */
+class JbdDriver : public BmsDriver {
+public:
+    // --- BmsDriver interface ---
+
+    bool connect(NimBLEAdvertisedDevice* device) override {
+        if (device) {
+            std::string macStd = device->getAddress().toString();
+            String mac(macStd.c_str());
+            connectByMac(mac);
+        }
+        return true;
+    }
+
+    void connectByMac(const String& mac) override {
+        ble.connectAsync(mac, BleTransport::kProtoJbd);
+        data.reset();
+        data.address = mac;
+        state = ST_IDLE;
+        stateStartMs = millis();
+        lastDataMs = 0;
+        nextQueryMs = 0;      // every new connection starts querying immediately
+        got03 = false;
+        got04 = false;
+        newData = false;
+        parser.reset();
+    }
+
+    void disconnect() override {
+        ble.disconnect();
+        state = ST_IDLE;
+    }
+
+    bool isConnected() override { return ble.isConnected(); }
+    bool isConnecting() override { return ble.isConnecting(); }
+
+    void poll() override {
+        uint32_t now = millis();
+
+        switch (state) {
+            case ST_IDLE:
+                if (ble.isConnected() && (nextQueryMs == 0 || (int32_t)(now - nextQueryMs) >= 0)) {
+                    LOGF("[JBD] >>> startQuery (0x03+0x04)\n");
+                    startQuery();
+                }
+                break;
+
+            case ST_SENDING_03: {
+                uint8_t frame[7];
+                JbdProto::buildReadFrame(JBD_REG_BASIC_INFO, frame);
+                if (ble.write(frame, 7) > 0) {
+                    state = ST_AWAITING_03;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    LOGLN("[JBD] >>> send 0x03 TIMEOUT");
+                    handleTimeout();
+                }
+                break;
+            }
+
+            case ST_AWAITING_03:
+                processRx();
+                if (got03) {
+                    LOGLN("[JBD] >>> 0x03 OK, sending 0x04");
+                    got03 = false;
+                    state = ST_SENDING_04;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 2000) {
+                    LOGLN("[JBD] >>> 0x03 TIMEOUT (no response)");
+                    handleTimeout();
+                }
+                break;
+
+            case ST_SENDING_04: {
+                uint8_t frame[7];
+                JbdProto::buildReadFrame(JBD_REG_CELL_VOLTAGES, frame);
+                if (ble.write(frame, 7) > 0) {
+                    state = ST_AWAITING_04;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    LOGLN("[JBD] >>> send 0x04 TIMEOUT");
+                    handleTimeout();
+                }
+                break;
+            }
+
+            case ST_AWAITING_04:
+                processRx();
+                if (got04) {
+                    LOGF("[JBD] >>> 0x04 OK, data valid (V=%.2f, SOC=%u%%)\n",
+                        data.voltage, (unsigned)data.soc);
+                    got04 = false;
+                    data.valid = true;
+                    data.lastUpdateMs = now;
+                    time_t nowEpoch = time(nullptr);
+                    data.lastUpdateEpoch = (nowEpoch > 1600000000) ? (uint32_t)nowEpoch : 0;
+                    lastDataMs = now;
+                    newData = true;
+                    state = ST_IDLE;
+                    nextQueryMs = now + queryIntervalMs;
+                } else if (now - stateStartMs > 2000) {
+                    LOGLN("[JBD] >>> 0x04 TIMEOUT (no response)");
+                    handleTimeout();
+                }
+                break;
+        }
+    }
+
+    bool hasNewData() override {
+        bool r = newData;
+        newData = false;
+        return r;
+    }
+
+    BmsData& getData() override { return data; }
+
+    String getName() override { return data.name; }
+    String getAddress() override { return data.address; }
+    String getProtocolId() override { return "jbd"; }
+
+    bool isTimeout() override {
+        return lastDataMs > 0 && (millis() - lastDataMs) > queryIntervalMs * 2;
+    }
+
+    uint32_t timeSinceLastData() override {
+        return lastDataMs ? (millis() - lastDataMs) : 0;
+    }
+
+    String getServiceUUID() override { return JBD_BLE_SERVICE_UUID; }
+
+    void setQueryInterval(uint32_t ms) override {
+        queryIntervalMs = (ms < 1000) ? 1000 : ms;
+    }
+    void setName(const String& n) override { data.name = n; }
+
+private:
+    enum State : uint8_t {
+        ST_IDLE,
+        ST_SENDING_03,
+        ST_AWAITING_03,
+        ST_SENDING_04,
+        ST_AWAITING_04
+    };
+
+    void startQuery() {
+        state = ST_SENDING_03;
+        stateStartMs = millis();
+        got03 = false;
+        got04 = false;
+        parser.reset();
+    }
+
+    void handleTimeout() {
+        state = ST_IDLE;
+        // Do NOT update lastDataMs here — it tracks successful data only.
+        nextQueryMs = millis() + queryIntervalMs;
+    }
+
+    void processRx() {
+        while (ble.available() > 0) {
+            int b = ble.read();
+            if (b < 0) break;
+            if (parser.feed((uint8_t)b) && parser.isResponse) {
+                if (parser.addr == JBD_REG_BASIC_INFO) {
+                    if (parseBasicInfo()) got03 = true;
+                } else if (parser.addr == JBD_REG_CELL_VOLTAGES) {
+                    if (parseCellVoltages()) got04 = true;
+                }
+                parser.reset();
+            }
+        }
+    }
+
+    bool parseBasicInfo() {
+        const uint8_t* d = parser.data;
+        int len = parser.len;
+
+        // Minimum frame: bytes 0..22 (num NTCs). Temperature needs 25 bytes.
+        if (len < 23) {
+            LOGF("[JBD] >>> 0x03 frame too short (%d bytes, need >= 23)\n", len);
+            return false;
+        }
+
+#if BMS_DEBUG_RAW
+        LOGF("[JBD] >>> 0x03 RAW (%d bytes): ", len);
+        for (int i = 0; i < len && i < 24; i++) LOGF("%02x ", d[i]);
+        LOGF("\n");
+#endif
+
+        data.voltage = rU16(d, 0) * 0.01f;
+        data.current = JbdProto::s16BE(d, 2) * 0.01f;
+        data.capacityRemaining = rU16(d, 4) * 0.01f;
+        data.designCapacity = rU16(d, 6) * 0.01f;
+        data.cycleCount = rU16(d, 8);
+
+        uint32_t bal = (uint32_t)rU16(d, 12) | ((uint32_t)rU16(d, 14) << 16);
+        uint16_t prot = rU16(d, 16);
+        data.soc = d[19];
+        uint8_t mos = d[20];
+        int nc = d[21];
+        data.numCells = (nc > BMS_MAX_CELLS) ? BMS_MAX_CELLS : nc;
+        uint8_t nNtc = d[22];
+
+        for (int i = 0; i < BMS_MAX_CELLS; i++)
+            data.balancing[i] = (i < data.numCells) ? ((bal >> i) & 1) : false;
+
+        data.protection.cellOverVoltage      = prot & (1 << 0);
+        data.protection.cellUnderVoltage     = prot & (1 << 1);
+        data.protection.packOverVoltage      = prot & (1 << 2);
+        data.protection.packUnderVoltage     = prot & (1 << 3);
+        data.protection.chargeOverTemp       = prot & (1 << 4);
+        data.protection.chargeUnderTemp      = prot & (1 << 5);
+        data.protection.dischargeOverTemp    = prot & (1 << 6);
+        data.protection.dischargeUnderTemp   = prot & (1 << 7);
+        data.protection.chargeOverCurrent    = prot & (1 << 8);
+        data.protection.dischargeOverCurrent = prot & (1 << 9);
+        data.protection.shortCircuit         = prot & (1 << 10);
+        data.protection.afeError             = prot & (1 << 11);
+        data.protection.softwareLock         = prot & (1 << 12);
+
+        data.chargeFet    = mos & 1;
+        data.dischargeFet = (mos >> 1) & 1;
+
+        if (nNtc > 0 && len >= 25) {
+            data.temperature = JbdProto::u16BE(d, 23) * 0.1f - 273.15f;
+        } else {
+            data.temperature = 0.0f;
+        }
+        return true;
+    }
+
+    bool parseCellVoltages() {
+        const uint8_t* d = parser.data;
+        int len = parser.len;
+
+#if BMS_DEBUG_RAW
+        LOGF("[JBD] >>> 0x04 RAW (%d bytes): ", len);
+        for (int i = 0; i < len && i < 12; i++) LOGF("%02x ", d[i]);
+        LOGF("\n");
+#endif
+
+        int n = len / 2;
+        if (n > BMS_MAX_CELLS) n = BMS_MAX_CELLS;
+        if (n <= 0) {
+            LOGF("[JBD] >>> 0x04 frame without cell data (%d bytes)\n", len);
+            return false;
+        }
+        for (int i = 0; i < BMS_MAX_CELLS; i++) {
+            if (i < n) {
+                data.cellVoltages[i] = rU16(d, i * 2) * 0.001f;
+            } else {
+                data.cellVoltages[i] = 0.0f;
+                data.balancing[i] = false;
+            }
+        }
+        // The actual number of cells in 0x04 is authoritative.
+        data.numCells = n;
+        return true;
+    }
+
+    static uint16_t rU16(const uint8_t* p, int off) {
+        return JbdProto::u16BE(p, off);  // big-endian (MSB first)
+    }
+
+    JbdProto::RxParser parser;
+    BmsData data;
+    State state = ST_IDLE;
+    uint32_t stateStartMs = 0;
+    uint32_t lastDataMs = 0;
+    uint32_t nextQueryMs = 0;
+    uint32_t queryIntervalMs = 30000;
+    bool got03 = false;
+    bool got04 = false;
+    bool newData = false;
+};
