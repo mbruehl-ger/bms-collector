@@ -94,20 +94,26 @@ public:
         });
 
         // --- API: All BMS data ---
+        // Stream one JSON object per device instead of building one huge
+        // DynamicJsonDocument (malloc can fail with 16 devices + diagnostics).
         server.on("/api/bms", HTTP_GET, [this]() {
             if (!checkAuth()) return;
             std::vector<Device> devs = collector->getRegistry().snapshot();
-            size_t cap = devs.size() * 2100 + 512;
-            DynamicJsonDocument doc(cap);
-            JsonArray arr = doc.to<JsonArray>();
-            for (const Device& d : devs) {
-                JsonObject o = arr.createNestedObject();
-                fillBmsJson(o, d.data);
-                fillDiagJson(o, d);
+            server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+            server.send(200, "application/json", "");
+            server.sendContent("[");
+            for (size_t i = 0; i < devs.size(); i++) {
+                DynamicJsonDocument doc(2048);
+                JsonObject o = doc.to<JsonObject>();
+                fillBmsJson(o, devs[i].data);
+                fillDiagJson(o, devs[i]);
+                String item;
+                serializeJson(doc, item);
+                if (i > 0) server.sendContent(",");
+                server.sendContent(item);
             }
-            String out;
-            serializeJson(doc, out);
-            server.send(200, "application/json", out);
+            server.sendContent("]");
+            server.sendContent("");
         });
 
         // --- API: Single BMS by MAC ---
