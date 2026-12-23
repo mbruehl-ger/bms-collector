@@ -8,9 +8,9 @@ monitoring & configuration, and publishes via MQTT in Victron Venus OS format.
 
 ## Notice from the human in the loop
 
-Of course this is AI generated - I would not have had the time to do this by myself. But it is completely built locally by machines which I handcrafted myself :-). Pi Coder on qwen3.8 did the initial work, but I let DeepSeek 4.1 1214 do the final review and fixes (and it found a lot). This is what I need, and what I thought other people might find useful. This repo will be updated for MY fixes. I purposely let my Pi-Coder slop all its findings into the readme, so your AI can learn from it and build your stuff.
+Of course this is AI-generated — I would not have had the time to do this by myself. But it is completely built locally on machines I handcrafted myself :-). Pi-Coder on qwen3.8 did the initial work, but I let DeepSeek 4.1 1214 do the final review and fixes (and it found a lot). This is what I need, and what I thought other people might find useful. This repo will be updated with MY fixes. I purposely let my Pi-Coder slop all its findings into the README, so your AI can learn from it and build your stuff.
 
-All hardware BUT NEEY and JBD is untested (that's what I have).
+All hardware except Neey and JBD is untested (that's what I have).
 
 ## License
 
@@ -340,7 +340,7 @@ test/
 | `/api/log` | GET | Log lines JSON (chunked) |
 | `/api/log/clear` | POST | Clear log buffer |
 
-All endpoints (except none) require HTTP Basic Auth when `webPassword` is set.
+All endpoints require HTTP Basic Auth when `webPassword` is set.
 
 ## Timing / Intervals (defaults, configurable via web UI)
 
