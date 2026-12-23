@@ -14,8 +14,11 @@ Prebuilt merged images for **v1.16** are committed under [`firmware/`](firmware/
 |-------|-------|-------|
 | ESP32 classic (ESP-WROOM-32 / DevKitC / clones) | [`firmware/bms-collector-v1.16-esp32.bin`](firmware/bms-collector-v1.16-esp32.bin) | bootloader @ 0x1000, 4 MB layout |
 | ESP32-C3 SuperMini (ESP32-C3FN4) | [`firmware/bms-collector-v1.16-esp32c3.bin`](firmware/bms-collector-v1.16-esp32c3.bin) | bootloader @ 0x0, native USB-C |
+| ESP32-S3 (DevKitC-1 / SuperMini, 4 MB+ flash) | [`firmware/bms-collector-v1.16-esp32s3.bin`](firmware/bms-collector-v1.16-esp32s3.bin) | **untested**; bootloader @ 0x0, native USB-C |
 
-Both images are also available through the standalone web flashers (see [Build & Flash](#build--flash)).
+**Note:** The ESP32-S3 image is newly built but **untested on physical hardware** — please report issues. The classic ESP32 and ESP32-C3 SuperMini images have been built and validated on hardware.
+
+All images are also available through the standalone web flashers (see [Build & Flash](#build--flash)).
 For custom builds and the latest source, build with PlatformIO as described below.
 
 ## Notice from the human in the loop
@@ -52,6 +55,7 @@ and the [`licenses/`](licenses/) directory.
 cd bms-collector
 pio run                 # classic ESP32 (ESP32-WROOM-32 / DevKitC)
 pio run -e esp32c3      # ESP32-C3 SuperMini / DevKitM-1 (native USB-C, 4 MB)
+pio run -e esp32s3      # ESP32-S3 DevKitC-1 / SuperMini (4 MB layout, untested)
 
 # Host-side protocol tests (g++, no Arduino needed)
 g++ -std=c++11 -Wall -Wextra -I src/bms/jbd test/jbd_protocol_test.cpp -o /tmp/jbd_protocol_test && /tmp/jbd_protocol_test
@@ -70,6 +74,10 @@ python3 merge.py && node make-flasher.js   # classic ESP32
 python3 merge.py esp32c3 bms-collector-c3-merged.bin
 BMS_VARIANT="ESP32-C3 SuperMini (ESP32-C3FN4)" BMS_MERGED_BIN=bms-collector-c3-merged.bin \
   node make-flasher.js bms-collector-c3.html
+# ESP32-S3 (untested): build env esp32s3, merge + generate separate flasher
+python3 merge.py esp32s3 bms-collector-s3-merged.bin
+BMS_VARIANT="ESP32-S3 (DevKitC-1 / SuperMini) — untested" BMS_MERGED_BIN=bms-collector-s3-merged.bin \
+  node make-flasher.js bms-collector-s3.html
 
 # Serve flasher (on this server)
 nohup node serve.js &   # ports 8090 (HTTP) + 8443 (HTTPS)
@@ -77,7 +85,8 @@ nohup node serve.js &   # ports 8090 (HTTP) + 8443 (HTTPS)
 
 - **Web Flasher (classic ESP32):** `https://<server-ip>:8444/bms-collector.html` (Chrome/Edge, Web Serial; if port 8443 is already in use, `serve.js` automatically falls back to 8444)
 - **Web Flasher (ESP32-C3 SuperMini):** `https://<server-ip>:8444/bms-collector-c3.html` (same 4 MB partition layout, but C3 bootloader starts at `0x0`; native USB-Serial/JTAG; build environment `esp32c3`)
-- **CLI:** `pio run -t upload` (classic ESP32 in download mode: BOOT+RST) or `pio run -e esp32c3 -t upload` (ESP32-C3 SuperMini over native USB-C)
+- **Web Flasher (ESP32-S3, untested):** `https://<server-ip>:8444/bms-collector-s3.html` (4 MB partition layout, bootloader @ `0x0`; native USB-Serial/JTAG; build environment `esp32s3`)
+- **CLI:** `pio run -t upload` (classic ESP32 in download mode: BOOT+RST), `pio run -e esp32c3 -t upload` (ESP32-C3 SuperMini over native USB-C), or `pio run -e esp32s3 -t upload` (ESP32-S3 over native USB-C)
 - Flash settings: **DIO / 80MHz / 4MB**
 - Partition layout: `partitions.csv` — two 1.75 MB OTA app slots (`app0` @ 0x10000,
   `app1` @ 0x1C0000), NVS/otadata unchanged, SPIFFS 576 KB @ 0x370000
@@ -91,7 +100,7 @@ bootloader @ 0x1000      (0x7000 bytes)
 partitions @ 0x8000      (0x8000 bytes — NOT 0x7000!)
 firmware @ 0x10000
 ```
-ESP32-C3 (`esp32c3`) — the C3 ROM reads the bootloader from `0x0`:
+ESP32-C3 (`esp32c3`) and ESP32-S3 (`esp32s3`) — both ROMs read the bootloader from `0x0`:
 ```
 bootloader @ 0x0         (padded to 0x8000)
 partitions @ 0x8000

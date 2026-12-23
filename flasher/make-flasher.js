@@ -42,7 +42,7 @@ const BUNDLE = bundleToGlobalScript(ESPTOOL_BUNDLE_RAW);
 const out = process.argv[2] || path.join(__dirname, 'bms-collector.html');
 const title = 'BMS Collector';
 const boardVariant = process.env.BMS_VARIANT || 'ESP32 (ESP-WROOM-32)';
-const isC3 = /C3/i.test(boardVariant);
+const isC3 = /C3|S3/i.test(boardVariant);
 const subtitle = `${boardVariant} — JBD BLE BMS Collector`;
 const mergedPath0 = process.env.BMS_MERGED_BIN
   ? path.resolve(process.env.BMS_MERGED_BIN)
