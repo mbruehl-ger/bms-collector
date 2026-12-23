@@ -87,6 +87,9 @@ The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF00
 - WiFi connect and WiFi scan are **non-blocking** (async). STA credentials
   entered in the Web UI are persisted in NVS only after a successful connection.
 - `GET /api/config` never returns the WiFi password (only `wifiPasswordSet`).
+- **Version:** the Web UI header shows the running firmware version (from
+  `src/Version.h`, also exposed as `version` in `/api/status`). The standalone
+  flasher shows the same version and only the changes of the newest release.
 - **Web UI auth is optional:** default open (no password). A Basic-Auth username
   and password can be set in Settings → Security (or via `/api/config` POST).
 - **BLE scan shows all BLE advertisers** (no service filter). New devices appear
@@ -120,6 +123,7 @@ The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF00
 ```
 src/
 ├── main.ino               # Entry: config → WiFi → Collector task → Web → loop (WiFi/NTP/Web/MQTT)
+├── Version.h              # Firmware version (log banner, Web UI header, /api/status, flasher)
 ├── bms/
 │   ├── BmsData.h         # Normalized data struct (all fields initialized)
 │   ├── BmsDriver.h       # Abstract interface
@@ -347,7 +351,7 @@ test/
 |----------|--------|-------------|
 | `/` | GET | HTML UI |
 | `/log` | GET | HTML log page (chunked) |
-| `/api/status` | GET | State, devices (`protocol`, `enabled`, `online`, `known`, `queryOk`, `querying`), WiFi status, MQTT status (`enabled`, `connected`, `broker`, `port`, `portalId`, `error`, `published`) |
+| `/api/status` | GET | Firmware `version`, state, devices (`protocol`, `enabled`, `online`, `known`, `queryOk`, `querying`), WiFi status, MQTT status (`enabled`, `connected`, `broker`, `port`, `portalId`, `error`, `published`) |
 | `/api/bms` | GET | All BMS full data (JSON array; includes cell voltages/resistances, delta/avg voltage, temperatures, faults) |
 | `/api/bms/:mac` | GET | Single BMS |
 | `/api/config` | GET | Config (no WiFi password; includes `wifiPasswordSet`, `webAuthEnabled`) |

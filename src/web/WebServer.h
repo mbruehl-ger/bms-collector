@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <Arduino.h>
 #include <vector>
+#include "../Version.h"
 #include "../core/Collector.h"
 #include "../wifi/WifiManager.h"
 #include "../config/Config.h"
@@ -39,6 +40,7 @@ public:
             if (!checkAuth()) return;
 
             DynamicJsonDocument doc(5120);
+            doc["version"] = BMS_COLLECTOR_VERSION;
             doc["state"] = collector->getStateName();
             doc["lastScan"] = millisToTimeStr(collector->getLastScanMs());
 

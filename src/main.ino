@@ -16,6 +16,7 @@
 #include <Arduino.h>
 #include <time.h>
 #include <esp_system.h>
+#include "Version.h"
 #include "config/Config.h"
 #include "core/Mutex.h"
 #include "core/Log.h"
@@ -96,7 +97,7 @@ String millisToTimeStr(uint32_t ms) {
 void setup() {
     bmsLog.begin(115200);
     delay(300);
-    LOGLN("\n=== BMS Collector v1.12 ===");
+    LOGLN("\n=== BMS Collector v" BMS_COLLECTOR_VERSION " ===");
     esp_reset_reason_t rr = esp_reset_reason();
     const char* rrName = "unknown";
     switch (rr) {

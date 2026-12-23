@@ -1,5 +1,6 @@
 #pragma once
 // Embedded Web UI — single page, no external deps
+#include "../Version.h"
 const char webUiHtml[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html lang="en">
@@ -30,6 +31,8 @@ header{
 .logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));
   display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff}
 header h1{font-size:17px;font-weight:700;letter-spacing:.2px}
+.ver{font-size:10px;font-weight:800;letter-spacing:.4px;color:var(--muted);background:var(--panel);
+  border:1px solid var(--border);padding:2px 7px;border-radius:999px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
   font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;background:#33425b;color:#e6eefc}
 .badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}
@@ -144,7 +147,7 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">B</span><h1>BMS Collector</h1></div>
+  <div class="brand"><span class="logo">B</span><h1>BMS Collector</h1><span class="ver" id="app-version">v)rawliteral" BMS_COLLECTOR_VERSION R"rawliteral(</span></div>
   <div><span class="badge" id="state-badge">--</span></div>
   <div class="wifi-pill" id="wifi-info">--</div>
   <a class="top-link" href="/log">&#128203; Log</a>
@@ -298,6 +301,10 @@ function protoTag(proto) {
 async function refreshStatus() {
   try {
     let s = await api('/api/status');
+    if (s.version) {
+      let ve = document.getElementById('app-version');
+      if (ve) ve.textContent = 'v' + s.version;
+    }
     bmsData = s.devices || [];
     let b = document.getElementById('state-badge');
     b.textContent = s.state;

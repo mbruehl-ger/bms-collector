@@ -47,9 +47,32 @@ const subtitle = 'ESP32 (ESP-WROOM-32) — JBD BLE BMS Collector';
 const mergedPath0 = path.join(__dirname, 'bms-collector-merged.bin');
 const buildTime = new Date(fs.statSync(mergedPath0).mtime).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' });
 
-// Read changelog if present
+// Read firmware version (single source of truth: src/Version.h)
+let version = '';
+try {
+  const vh = fs.readFileSync(path.join(__dirname, '..', 'src', 'Version.h'), 'utf8');
+  const vm = vh.match(/BMS_COLLECTOR_VERSION\s+"([^"]+)"/);
+  if (vm) version = vm[1];
+} catch (e) {}
+
+// Read changelog if present; show only the newest version entry in the flasher
 const changelogPath = path.join(__dirname, 'CHANGELOG.txt');
-const changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8').trim() : '';
+const changelogRaw = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8').trim() : '';
+let latestChanges = '';
+if (changelogRaw) {
+  const lines = changelogRaw.split(/\r?\n/);
+  let idx = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^\s*(?:•|\*|-)?\s*v\d+(?:\.\d+)+\b/i.test(lines[i])) { idx = i; break; }
+  }
+  if (idx >= 0) latestChanges = lines.slice(idx).join('\n').trim();
+  else latestChanges = lines[lines.length - 1];
+  if (!version) {
+    const vm = latestChanges.match(/v(\d+(?:\.\d+)+)/i);
+    if (vm) version = vm[1];
+  }
+}
+const versionHtml = version ? `v${escHtml(version)}` : 'dev';
 
 // Read merged binary
 const mergedPath = path.join(__dirname, 'bms-collector-merged.bin');
@@ -88,7 +111,7 @@ let html = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
+<title>${title} ${versionHtml} — Flasher</title>
 <style>
   :root { --bg:#101418; --card:#1a2129; --fg:#e8eef4; --dim:#8b98a5; --acc:#3b82f6; --ok:#22c55e; --err:#ef4444; --warn:#eab308; }
   * { box-sizing: border-box; }
@@ -114,7 +137,7 @@ let html = `<!DOCTYPE html>
 </head>
 <body>
 <div class="wrap">
-  <h1>\u{1F504} ${title} — Flasher</h1>
+  <h1>\u{1F504} ${title} <span class="badge" style="font-size:.85rem;vertical-align:middle">${versionHtml}</span> — Flasher</h1>
   <div class="sub">${subtitle}</div>
 
   <div class="card">
@@ -125,13 +148,14 @@ let html = `<!DOCTYPE html>
       <li>Nach dem Flash: Board verbindet sich mit WiFi (oder startet AP <b>BLEBMS</b>, Pass: <b>admin123</b>).</li>
     </ol>
     <table>
+      <tr><td><b>Version:</b></td><td><span class="badge">${versionHtml}</span></td></tr>
       <tr><td><b>Image:</b></td><td><span class="badge">bms-collector-merged.bin @ 0x0</span></td></tr>
       <tr><td><b>Layout:</b></td><td>0xFF@0x0 + Bootloader@0x1000 + Partitions@0x8000 + App@0x10000</td></tr>
       <tr><td><b>Größe:</b></td><td>${(size/1024).toFixed(0)} KB (4MB Flash)</td></tr>
       <tr><td><b>Flash:</b></td><td>DIO / 80MHz / 4MB</td></tr>
       <tr><td><b>Build:</b></td><td><span class="badge">${buildTime}</span></td></tr>
     </table>
-    ${changelog ? `<div style="margin-top:14px; padding:12px; background:#0d1117; border-radius:8px; font-size:.85rem; line-height:1.5; white-space:pre-wrap; border-left:3px solid var(--acc);"><b>Changelog:</b>\n${changelog}</div>` : ''}
+    ${latestChanges ? `<div style="margin-top:14px; padding:12px; background:#0d1117; border-radius:8px; font-size:.85rem; line-height:1.5; white-space:pre-wrap; border-left:3px solid var(--acc);"><b>Changes in ${versionHtml}:</b>\n${escHtml(latestChanges)}</div>` : ''}
     <div class="note" id="warn" style="display:none"></div>
     <label style="margin-top:12px; display:block; font-size:.9rem; color:var(--dim)">
       <input type="checkbox" id="chkErase" checked style="vertical-align:middle">
