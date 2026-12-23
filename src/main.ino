@@ -96,7 +96,7 @@ String millisToTimeStr(uint32_t ms) {
 void setup() {
     bmsLog.begin(115200);
     delay(300);
-    LOGLN("\n=== BMS Collector v1.8 ===");
+    LOGLN("\n=== BMS Collector v1.9 ===");
     esp_reset_reason_t rr = esp_reset_reason();
     const char* rrName = "unknown";
     switch (rr) {

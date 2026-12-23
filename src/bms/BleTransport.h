@@ -379,6 +379,7 @@ public:
         rxBuf.clear();
         txChar = nullptr;
         rxChar = nullptr;
+        txWriteWithResponse = false;
         connected = false;
         serviceReady = false;
         attemptInProgress = false;
@@ -406,6 +407,7 @@ public:
         serviceReady = false;
         txChar = nullptr;
         rxChar = nullptr;
+        txWriteWithResponse = false;
         rxBuf.clear();
         cbConnected = false;
         cbDisconnected = false;
@@ -431,7 +433,7 @@ public:
             LOGF("[BLE] >>> write FAILED: len %u > maxTx %u\n", (unsigned)len, (unsigned)maxTxSize);
             return 0;
         }
-        bool ok = txChar->writeValue((uint8_t*)data, len, false);
+        bool ok = txChar->writeValue((uint8_t*)data, len, txWriteWithResponse);
         if (!ok) {
             LOGLN("[BLE] >>> write FAILED (writeValue returned false)");
             return 0;
@@ -473,6 +475,7 @@ public:
             serviceReady = false;
             txChar = nullptr;
             rxChar = nullptr;
+            txWriteWithResponse = false;
             rxBuf.clear();
             discoverAttempts = 0;
         }
@@ -620,12 +623,21 @@ public:
                 uint16_t mtu = pClient->getMTU();
                 maxTxSize = (mtu > 3) ? (uint16_t)(mtu - 3) : 20;
                 if (maxTxSize > 244) maxTxSize = 244;
+                // Older JBD BLE modules expose FF02 as "Read + Write"
+                // (write-with-response only); newer ones expose
+                // "Read + Write Without Response". Sending the wrong ATT
+                // opcode is silently ignored by the old module (no reply).
+                bool canW = txChar->canWrite();
+                bool canWnr = txChar->canWriteNoResponse();
+                txWriteWithResponse = canW && !canWnr;
                 serviceReady = true;
                 discoverAttempts = 0;
-                LOGF("[BLE] >>> READY (MTU=%u, maxTx=%u, tx=%s, rx=%s)\n",
+                LOGF("[BLE] >>> READY (MTU=%u, maxTx=%u, tx=%s, rx=%s, write=%s, props=%u/%u)\n",
                      (unsigned)mtu, (unsigned)maxTxSize,
                      txChar->getUUID().toString().c_str(),
-                     rxChar->getUUID().toString().c_str());
+                     rxChar->getUUID().toString().c_str(),
+                     txWriteWithResponse ? "rsp" : "no-rsp",
+                     canW ? 1 : 0, canWnr ? 1 : 0);
                 return;
             }
             LOGLN("[BLE] >>> subscribe failed");
@@ -682,6 +694,7 @@ private:
     NimBLEScan* pScan = nullptr;
     NimBLERemoteCharacteristic* txChar = nullptr;
     NimBLERemoteCharacteristic* rxChar = nullptr;
+    bool txWriteWithResponse = false;
     uint16_t expectSvc = 0;
     uint16_t expectWrite = 0;
     uint16_t expectNotify = 0;
