@@ -59,6 +59,7 @@ tbody td.col-del,tbody td.col-query{cursor:default}
 tr.row-active td{background:rgba(90,169,255,.09)}
 .col-del{width:42px;text-align:center}
 .col-query{width:132px;text-align:right;white-space:nowrap}
+.col-rssi{width:54px;text-align:right;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#9db0cc}
 .mac-cell{font-size:11px;color:#8ea3c2;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
 .name-cell{display:flex;align-items:center;gap:7px;cursor:pointer;min-width:150px}
 .name-cell b{font-weight:650}
@@ -74,8 +75,9 @@ tr.row-active td{background:rgba(90,169,255,.09)}
 .btn-icon{border:none;background:transparent;color:#7e91ae;width:27px;height:27px;border-radius:7px;
   cursor:pointer;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .btn-icon:hover{background:#4a1d24;color:#ff9da7}
-.query-cell{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}
-.q-toggle{display:inline-flex;align-items:center;margin-right:2px;cursor:pointer}
+.query-cell{display:flex;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap}
+.q-status{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+.q-toggle{display:inline-flex;align-items:center;margin-left:2px;cursor:pointer}
 .q-toggle input{width:17px;height:17px;accent-color:var(--accent);cursor:pointer}
 .q-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;line-height:1.4;letter-spacing:.2px}
 .q-ok{background:var(--ok-bg);color:#73e0a8;border:1px solid #246b4b}
@@ -133,7 +135,9 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
   .name-cell{min-width:0;flex-wrap:wrap;gap:4px}
   .col-del{width:30px}
   .col-query{width:94px}
+  .col-rssi{width:44px;font-size:10px}
   .q-badge{padding:2px 5px;font-size:9px}
+  .query-cell{gap:3px}
   .legend{gap:6px}
 }
 </style>
@@ -171,6 +175,7 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
           <th>Name</th>
           <th>Last Query</th>
           <th class="col-mac">MAC</th>
+          <th class="col-rssi" title="Signal strength in dBm">RSSI</th>
           <th class="col-query">Query</th>
         </tr>
       </thead>
@@ -333,13 +338,13 @@ async function refreshStatus() {
 
 function renderTable(devs) {
   let sig = String(selectedMac) + ';' + devs.map(d => [d.mac, d.name, d.protocol, d.enabled, d.online, d.queryOk,
-    d.querying, d.lastQuery, d.known].join('|')).join(';');
+    d.querying, d.lastQuery, d.known, d.rssi].join('|')).join(';');
   if (sig === tableSig) return;
   tableSig = sig;
   lastBmsList = devs;
   let tbody = document.getElementById('bms-tbody');
   if (!devs.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="color:#5d7291;font-size:12px;padding:16px;text-align:center">No devices yet. Add a MAC or start a scan.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#5d7291;font-size:12px;padding:16px;text-align:center">No devices yet. Add a MAC or start a scan.</td></tr>';
     return;
   }
   let rows = devs.map(d => {
@@ -358,9 +363,10 @@ function renderTable(devs) {
       <td><div class="name-cell"><b>${esc(d.name || d.mac.substring(0, 8))}</b>${protoTag(proto)}</div></td>
       <td style="white-space:nowrap;color:${d.lastQuery && d.lastQuery !== '--:--:--' ? 'var(--text)' : 'var(--muted)'}">${esc(d.lastQuery || '--')}</td>
       <td class="mac-cell col-mac">${mac}</td>
+      <td class="col-rssi" title="${d.rssi != null ? 'RSSI ' + esc(d.rssi) + ' dBm' : 'No RSSI yet (scan to update)'}">${d.rssi != null ? esc(d.rssi) : '--'}</td>
       <td class="col-query"><div class="query-cell">
+        <span class="q-status">${badges}</span>
         <label class="q-toggle" title="Query and persist this device"><input type="checkbox" ${d.enabled ? 'checked' : ''} onchange="toggleMac('${mac}')" aria-label="Query ${mac}"></label>
-        ${badges}
       </div></td>
     </tr>`;
   }).join('');

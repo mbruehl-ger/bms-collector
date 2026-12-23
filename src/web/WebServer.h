@@ -59,6 +59,7 @@ public:
                 o["queryOk"] = d.queryOk;
                 o["valid"] = d.data.valid;
                 o["lastQuery"] = millisToTimeStr(d.lastQueryMs);
+                if (d.scanDiag) o["rssi"] = d.rssi;
                 o["querying"] = (d.mac == curMac &&
                                  (curState == Collector::ST_QUERYING ||
                                   curState == Collector::ST_CONNECTING));
