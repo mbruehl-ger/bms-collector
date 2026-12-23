@@ -41,10 +41,15 @@ const BUNDLE = bundleToGlobalScript(ESPTOOL_BUNDLE_RAW);
 
 const out = process.argv[2] || path.join(__dirname, 'bms-collector.html');
 const title = 'BMS Collector';
-const subtitle = 'ESP32 (ESP-WROOM-32) — JBD BLE BMS Collector';
+const boardVariant = process.env.BMS_VARIANT || 'ESP32 (ESP-WROOM-32)';
+const isC3 = /C3/i.test(boardVariant);
+const subtitle = `${boardVariant} — JBD BLE BMS Collector`;
+const mergedPath0 = process.env.BMS_MERGED_BIN
+  ? path.resolve(process.env.BMS_MERGED_BIN)
+  : path.join(__dirname, 'bms-collector-merged.bin');
+const mergedPath = mergedPath0;
 
 // Build timestamp (from merged binary mtime)
-const mergedPath0 = path.join(__dirname, 'bms-collector-merged.bin');
 const buildTime = new Date(fs.statSync(mergedPath0).mtime).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' });
 
 // Read firmware version (single source of truth: src/Version.h)
@@ -75,7 +80,6 @@ if (changelogRaw) {
 const versionHtml = version ? `v${escHtml(version)}` : 'dev';
 
 // Read merged binary
-const mergedPath = path.join(__dirname, 'bms-collector-merged.bin');
 const mergedBuf = fs.readFileSync(mergedPath);
 const b64 = mergedBuf.toString('base64');
 const size = mergedBuf.length;
@@ -142,15 +146,16 @@ let html = `<!DOCTYPE html>
 
   <div class="card">
     <ol class="steps">
-      <li>ESP32 Devkit per <b>USB</b> anschließen (CP2102/CH340 USB-Serial).</li>
+      <li>${isC3 ? 'ESP32-C3 SuperMini per <b>USB-C</b> anschließen (native USB-Serial/JTAG; ggf. BOOT halten, bis der Port erscheint).' : 'ESP32 Devkit per <b>USB</b> anschließen (CP2102/CH340 USB-Serial).'}</li>
       <li>Im Browser unten <b>"Port wählen"</b> klicken &amp; die USB-Serial-Schaltfläche auswählen.</li>
       <li><b>"Flashen"</b> klicken — nach ~30s ist der Flash fertig. Board startet automatisch neu.</li>
       <li>Nach dem Flash: Board verbindet sich mit WiFi (oder startet AP <b>BLEBMS</b>, Pass: <b>admin123</b>).</li>
     </ol>
     <table>
       <tr><td><b>Version:</b></td><td><span class="badge">${versionHtml}</span></td></tr>
-      <tr><td><b>Image:</b></td><td><span class="badge">bms-collector-merged.bin @ 0x0</span></td></tr>
-      <tr><td><b>Layout:</b></td><td>0xFF@0x0 + Bootloader@0x1000 + Partitions@0x8000 + App@0x10000</td></tr>
+      <tr><td><b>Target:</b></td><td><span class="badge">${escHtml(boardVariant)}</span></td></tr>
+      <tr><td><b>Image:</b></td><td><span class="badge">${escHtml(path.basename(mergedPath))} @ 0x0</span></td></tr>
+      <tr><td><b>Layout:</b></td><td>${isC3 ? 'Bootloader@0x0 + Partitions@0x8000 + App@0x10000' : '0xFF@0x0 + Bootloader@0x1000 + Partitions@0x8000 + App@0x10000'}</td></tr>
       <tr><td><b>Größe:</b></td><td>${(size/1024).toFixed(0)} KB (4MB Flash)</td></tr>
       <tr><td><b>Flash:</b></td><td>DIO / 80MHz / 4MB</td></tr>
       <tr><td><b>Build:</b></td><td><span class="badge">${buildTime}</span></td></tr>

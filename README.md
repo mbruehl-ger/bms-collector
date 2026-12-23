@@ -38,7 +38,8 @@ and the [`licenses/`](licenses/) directory.
 ```bash
 # Build (PlatformIO CLI must be installed)
 cd bms-collector
-pio run
+pio run                 # classic ESP32 (ESP32-WROOM-32 / DevKitC)
+pio run -e esp32c3      # ESP32-C3 SuperMini / DevKitM-1 (native USB-C, 4 MB)
 
 # Host-side protocol tests (g++, no Arduino needed)
 g++ -std=c++11 -Wall -Wextra -I src/bms/jbd test/jbd_protocol_test.cpp -o /tmp/jbd_protocol_test && /tmp/jbd_protocol_test
@@ -52,14 +53,19 @@ g++ -std=c++11 -Wall -Wextra -I src/mqtt test/mqtt_format_test.cpp -o /tmp/mqtt_
 
 # Generate flasher (after build; needs esptool-js bundle, e.g. npm install esptool-js)
 cd flasher
-python3 merge.py && node make-flasher.js   # or ESPTOOL_BUNDLE=/path/to/bundle.js node make-flasher.js
+python3 merge.py && node make-flasher.js   # classic ESP32
+# ESP32-C3: build env esp32c3, merge + generate separate flasher
+python3 merge.py esp32c3 bms-collector-c3-merged.bin
+BMS_VARIANT="ESP32-C3 SuperMini (ESP32-C3FN4)" BMS_MERGED_BIN=bms-collector-c3-merged.bin \
+  node make-flasher.js bms-collector-c3.html
 
 # Serve flasher (on this server)
 nohup node serve.js &   # ports 8090 (HTTP) + 8443 (HTTPS)
 ```
 
-- **Web Flasher:** `https://<server-ip>:8444/bms-collector.html` (Chrome/Edge, Web Serial; if port 8443 is already in use, `serve.js` automatically falls back to 8444)
-- **CLI:** `pio run -t upload` (ESP32 in download mode: BOOT+RST)
+- **Web Flasher (classic ESP32):** `https://<server-ip>:8444/bms-collector.html` (Chrome/Edge, Web Serial; if port 8443 is already in use, `serve.js` automatically falls back to 8444)
+- **Web Flasher (ESP32-C3 SuperMini):** `https://<server-ip>:8444/bms-collector-c3.html` (same 4 MB partition layout, but C3 bootloader starts at `0x0`; native USB-Serial/JTAG; build environment `esp32c3`)
+- **CLI:** `pio run -t upload` (classic ESP32 in download mode: BOOT+RST) or `pio run -e esp32c3 -t upload` (ESP32-C3 SuperMini over native USB-C)
 - Flash settings: **DIO / 80MHz / 4MB**
 - Partition layout: `partitions.csv` — two 1.75 MB OTA app slots (`app0` @ 0x10000,
   `app1` @ 0x1C0000), NVS/otadata unchanged, SPIFFS 576 KB @ 0x370000

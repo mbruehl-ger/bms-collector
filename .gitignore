@@ -5,6 +5,7 @@ build/
 # Generated flasher artifacts
 flasher/.cert/
 flasher/bms-collector.html
+flasher/bms-collector-*.html
 flasher/bms-collector-merged.bin
 flasher/*.bin
 flasher/node_modules/
