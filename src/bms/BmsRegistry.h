@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
+#include <string.h>
 #include "BmsData.h"
 #include "jbd/JbdProtocol.h"
 #include "../config/Config.h"
@@ -27,6 +28,12 @@ struct Device {
     bool queryOk = false;       // last completed query returned valid data
     uint32_t lastQueryMs = 0;   // last finished query attempt (success or fail)
     uint32_t lastSeenMs = 0;    // last scan discovery
+    // Scan diagnostics (RAM only, from advertising packets)
+    bool scanDiag = false;
+    int rssi = 0;
+    uint8_t addrType = 0;       // 0 = public, 1 = random
+    uint8_t advLen = 0;
+    uint8_t adv[62] = {};
     BmsData data;
 };
 
@@ -117,6 +124,25 @@ public:
         d.data.name = d.name;
         d.data.protocolId = proto;
         devices.push_back(d);
+        return true;
+    }
+
+    // Store raw advertising diagnostics for a scanned device (RAM only).
+    bool updateScanDiag(const String& rawMac, const uint8_t* adv, uint8_t advLen,
+                        uint8_t addrType, int rssi) {
+        StateLock lock;
+        int idx = findIdxLocked(rawMac);
+        if (idx < 0) return false;
+        Device& d = devices[idx];
+        d.rssi = rssi;
+        d.addrType = addrType;
+        if (adv && advLen > 0) {
+            uint8_t n = advLen;
+            if (n > sizeof(d.adv)) n = sizeof(d.adv);
+            memcpy(d.adv, adv, n);
+            d.advLen = n;
+        }
+        d.scanDiag = true;
         return true;
     }
 

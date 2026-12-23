@@ -96,6 +96,9 @@ public:
         char address[18];
         int  rssi;
         uint8_t protocolHint = kProtoUnknown;
+        uint8_t addrType = 0;       // NimBLE: 0 = public, 1 = random
+        uint8_t advLen = 0;         // combined ADV + SCAN_RSP bytes (capped)
+        uint8_t adv[62] = {};
     };
 
     // --- Init ---
@@ -134,6 +137,14 @@ public:
                 }
             }
             rec.name[n] = '\0';
+            rec.addrType = dev->getAddressType();
+            const std::vector<uint8_t>& payload = dev->getPayload();
+            size_t alen = payload.size();
+            if (alen > sizeof(rec.adv)) alen = sizeof(rec.adv);
+            if (alen > 0) {
+                memcpy(rec.adv, payload.data(), alen);
+                rec.advLen = (uint8_t)alen;
+            }
 
             // Protocol hint from advertised name / manufacturer data / service UUIDs.
             // Neey/EnerKey balancers advertise 0xFFE0 and are named
@@ -219,14 +230,25 @@ public:
                 self->foundDevices[self->foundCount++] = rec;
                 added = true;
             } else if (dup) {
-                // Upgrade a previous unknown hint if a later advert shows one
+                // Update diagnostic data and upgrade a previous unknown hint if a
+                // later advert (or scan response) shows more information.
                 for (int i = 0; i < self->foundCount; i++) {
-                    if (strcmp(self->foundDevices[i].address, rec.address) == 0 &&
-                        self->foundDevices[i].protocolHint == kProtoUnknown &&
+                    if (strcmp(self->foundDevices[i].address, rec.address) != 0) continue;
+                    self->foundDevices[i].rssi = rec.rssi;
+                    self->foundDevices[i].addrType = rec.addrType;
+                    if (rec.name[0] && !self->foundDevices[i].name[0]) {
+                        strncpy(self->foundDevices[i].name, rec.name,
+                                sizeof(self->foundDevices[i].name) - 1);
+                    }
+                    if (rec.advLen >= self->foundDevices[i].advLen) {
+                        memcpy(self->foundDevices[i].adv, rec.adv, rec.advLen);
+                        self->foundDevices[i].advLen = rec.advLen;
+                    }
+                    if (self->foundDevices[i].protocolHint == kProtoUnknown &&
                         rec.protocolHint != kProtoUnknown) {
                         self->foundDevices[i].protocolHint = rec.protocolHint;
-                        break;
                     }
+                    break;
                 }
             }
             portEXIT_CRITICAL(&self->foundMux);

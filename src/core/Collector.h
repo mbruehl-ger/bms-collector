@@ -268,6 +268,19 @@ private:
             else if (fd.protocolHint == BleTransport::kProtoPace) scanProto = "pace";
             else if (fd.protocolHint == BleTransport::kProtoJbd) scanProto = "jbd";
 
+            if (scanProto == "unknown" && fd.advLen > 0) {
+                for (int off = 0; off < fd.advLen; off += 24) {
+                    int n = (int)fd.advLen - off;
+                    if (n > 24) n = 24;
+                    char hex[49];
+                    for (int j = 0; j < n; j++) {
+                        snprintf(hex + j * 2, 3, "%02x", fd.adv[off + j]);
+                    }
+                    hex[n * 2] = '\0';
+                    LOGF("[ADV] %s: %s\n", fd.address, hex);
+                }
+            }
+
             if (cfg.hasKnownMac(mac)) {
                 String storedName = cfg.getName(mac);
                 String useName = storedName.length() ? storedName : scanName;
@@ -294,6 +307,7 @@ private:
                     if (registry.indexOf(mac) < 0) skippedFull++;
                 }
             }
+            registry.updateScanDiag(mac, fd.adv, fd.advLen, fd.addrType, fd.rssi);
         }
 
         if (namesChanged) cfg.save();

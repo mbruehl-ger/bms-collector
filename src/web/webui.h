@@ -111,6 +111,9 @@ label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;letter-s
 #wifi-results li{list-style:none;padding:5px 9px;font-size:12px;display:flex;justify-content:space-between;border-radius:6px}
 #wifi-results li:hover{background:var(--panel2);cursor:pointer}
 .hint{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+.diag-title{font-size:12px;color:var(--accent);margin:14px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+.diag-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.diag-links a.btn{display:inline-block;text-decoration:none;text-align:center}
 .legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:11px;color:var(--muted)}
 .legend .q-badge{font-size:9px;padding:1px 5px}
 .hidden{display:none}
@@ -400,6 +403,28 @@ const NEEY_STATUS = ['Unknown','Wrong cell count','AcqLine Res test','AcqLine Re
   'Systest Completed','Balancing','Balancing finished','Low voltage','System Overtemp',
   'Host fails','Low battery voltage','Temp too high','Self-test completed'];
 
+function diagHtml(d, proto) {
+  if (proto !== 'unknown') return '';
+  if (!d.adv && (d.rssi === undefined || d.rssi === null) && !d.addrType) return '';
+  let h = '<h3 class="diag-title">Advertisement</h3>';
+  let meta = [];
+  if (d.rssi !== undefined && d.rssi !== null) meta.push('RSSI ' + esc(d.rssi) + ' dBm');
+  if (d.addrType) meta.push('Address ' + esc(d.addrType));
+  if (meta.length) h += '<p class="hint" style="margin-top:4px">' + meta.join(' · ') + '</p>';
+  if (d.adv) {
+    const advHex = String(d.adv);
+    const dec = 'https://simpleble.org/tools/ble-advertisement-decoder#data=' + encodeURIComponent(advHex);
+    const macLookup = 'https://maclookup.app/search/result?mac=' + encodeURIComponent(d.mac || '');
+    h += '<p class="hint" style="margin-top:6px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">ADV: ' + esc(advHex) + '</p>';
+    h += '<div class="diag-links">' +
+      '<a class="btn btn-sm" href="' + dec + '" target="_blank" rel="noopener">Decode ADV (SimpleBLE)</a>' +
+      '<a class="btn btn-sm btn-ghost" href="' + macLookup + '" target="_blank" rel="noopener">Lookup MAC vendor</a>' +
+      '</div>';
+    h += '<p class="hint">Decoding and vendor lookup happen on the linked site; the ESP stores no manufacturer database.</p>';
+  }
+  return h;
+}
+
 function renderDetail(d) {
   let sec = document.getElementById('detail-section');
   sec.classList.remove('hidden');
@@ -409,8 +434,9 @@ function renderDetail(d) {
   ptag.textContent = proto;
   let knownProto = ['neey','jk','daly','seplos','seplos_v2','pace','jbd','unknown'].includes(proto);
   ptag.className = 'proto-tag' + (knownProto ? ' ' + proto : '');
+  let diag = diagHtml(d, proto);
   if (!d.valid) {
-    document.getElementById('detail-content').innerHTML = '<p style="color:var(--muted);font-size:13px">No data yet (waiting for first successful query...)</p>';
+    document.getElementById('detail-content').innerHTML = diag + '<p style="color:var(--muted);font-size:13px">No data yet (waiting for first successful query...)</p>';
     return;
   }
   let html = '<p style="font-size:11px;color:var(--muted);margin-bottom:10px">Last update: ' + esc(d.lastUpdate || '--') + '</p>';
@@ -486,6 +512,7 @@ function renderDetail(d) {
     html += `<div class="${cls}">${active ? '\u26A0' : '\u00B7'} ${esc(label)}</div>`;
   });
   html += '</div>';
+  html += diag;
   document.getElementById('detail-content').innerHTML = html;
 }
 

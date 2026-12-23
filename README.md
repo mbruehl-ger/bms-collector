@@ -106,6 +106,14 @@ The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF00
   Devices without a recognizable hint stay `unknown`; unnamed devices are shown with
   their MAC prefix instead of a fake `BMS` name. When queried and recognized,
   their protocol badge updates automatically (e.g. to `jbd`).
+- **Unknown-device diagnostics:** scan results keep the raw advertising payload
+  (ADV + scan response, up to 62 bytes), RSSI and address type (public/random).
+  Clicking an unknown device shows these details plus two external lookup links:
+  **Decode ADV (SimpleBLE)** (`https://simpleble.org/tools/ble-advertisement-decoder#data=<hex>`,
+  decodes AD structures, company IDs and service UUIDs client-side) and
+  **Lookup MAC vendor** (`https://maclookup.app/search/result?mac=<mac>`, only
+  meaningful for public addresses). Raw ADV is also logged as
+  `[ADV] <mac>: <hex>` in chunks. The ESP stores no manufacturer database.
 
 ## Architecture
 

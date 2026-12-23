@@ -97,12 +97,13 @@ public:
         server.on("/api/bms", HTTP_GET, [this]() {
             if (!checkAuth()) return;
             std::vector<Device> devs = collector->getRegistry().snapshot();
-            size_t cap = devs.size() * 1900 + 512;
+            size_t cap = devs.size() * 2100 + 512;
             DynamicJsonDocument doc(cap);
             JsonArray arr = doc.to<JsonArray>();
             for (const Device& d : devs) {
                 JsonObject o = arr.createNestedObject();
                 fillBmsJson(o, d.data);
+                fillDiagJson(o, d);
             }
             String out;
             serializeJson(doc, out);
@@ -115,8 +116,10 @@ public:
             String mac = Config::normMac(server.arg("id"));
             Device d;
             if (collector->getRegistry().find(mac, d)) {
-                DynamicJsonDocument doc(2200);
-                fillBmsJson(doc.to<JsonObject>(), d.data);
+                DynamicJsonDocument doc(2600);
+                JsonObject o = doc.to<JsonObject>();
+                fillBmsJson(o, d.data);
+                fillDiagJson(o, d);
                 String out;
                 serializeJson(doc, out);
                 server.send(200, "application/json", out);
@@ -466,6 +469,24 @@ private:
             }
         }
         out += '"';
+    }
+
+    static String bytesToHex(const uint8_t* p, uint8_t n) {
+        static const char hexChars[] = "0123456789abcdef";
+        String out;
+        out.reserve((size_t)n * 2);
+        for (uint8_t i = 0; i < n; i++) {
+            out += hexChars[p[i] >> 4];
+            out += hexChars[p[i] & 0x0F];
+        }
+        return out;
+    }
+
+    void fillDiagJson(JsonObject o, const Device& d) {
+        if (!d.scanDiag) return;
+        o["rssi"] = d.rssi;
+        o["addrType"] = (d.addrType == 0) ? "public" : "random";
+        if (d.advLen > 0) o["adv"] = bytesToHex(d.adv, d.advLen);
     }
 
     void fillBmsJson(JsonObject o, const BmsData& d) {
