@@ -18,6 +18,10 @@ Web UI on the running ESP32 (`Intervals` tab; network name and device MACs blurr
 
 ![BMS Collector web UI](docs/screenshots/ui-desktop.png)
 
+Clicking a BMS row opens the live detail view (cell voltages, balancing, protection/fault states):
+
+![BMS Collector detail view](docs/screenshots/ui-detail.png)
+
 <p align="center">
   <img src="docs/screenshots/ui-mobile.png" alt="BMS Collector mobile UI" width="340">
 </p>
