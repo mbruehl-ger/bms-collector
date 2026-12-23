@@ -384,6 +384,17 @@ All endpoints require HTTP Basic Auth when `webPassword` is set.
 - Notify characteristic (BMS→ESP): `0000ff01-…`
 - Write characteristic (ESP→BMS): `0000ff02-…`
 - MTU: negotiated; `maxTxSize = min(MTU-3, 244)`
+- Write mode is selected from the characteristic properties: `Write` uses
+  write-with-response (older BLE modules), `Write Without Response` uses the
+  fast no-response opcode (newer modules).
+
+Some older 4S JBD modules (e.g. `SP04S034` V1.3) do not answer `DD … 77`
+requests until an `FF AA` authentication handshake succeeds. The collector
+detects a silent `0x03` request, probes the app key (`FF AA 15`), requests a
+random byte, sends the user password, and finishes with the fixed root
+password. Default user passwords `123456`, `123123` and `000000` are tried
+automatically. Authentication frames use a one-byte sum checksum and no `77`
+terminator.
 
 ### 0x03 Basic Info (response, 23 + 2×NTC data bytes)
 | Offset | Field | Type | Scale |

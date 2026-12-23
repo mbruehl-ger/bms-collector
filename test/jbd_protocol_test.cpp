@@ -88,6 +88,42 @@ int main() {
     for (uint8_t b : noisy) done = p.feed(b);
     assert(done && p.crcOk && p.isResponse && p.addr == JBD_REG_BASIC_INFO);
 
+    // 7) JBD auth frames (FF AA protocol, no 0x77 terminator)
+    uint8_t af[24];
+    size_t an = JbdAuthProto::buildAppKeyFrame(af);
+    const uint8_t expAppKey[11] = {0xFF,0xAA,0x15,0x06,0x30,0x30,0x30,0x30,0x30,0x30,0x3B};
+    assert(an == 11 && memcmp(af, expAppKey, 11) == 0);
+
+    an = JbdAuthProto::buildGetRandomFrame(af);
+    const uint8_t expRandReq[5] = {0xFF,0xAA,0x17,0x00,0x17};
+    assert(an == 5 && memcmp(af, expRandReq, 5) == 0);
+
+    // MAC a4:c1:37:04:2d:be, password 123412, random 0x61
+    uint8_t mac[6] = {0xA4,0xC1,0x37,0x04,0x2D,0xBE};
+    an = JbdAuthProto::buildUserPasswordFrame(af, mac, "123412", 0x61);
+    const uint8_t expPwd[11] = {0xFF,0xAA,0x18,0x06,0xF6,0x54,0x65,0x91,0x7D,0xED,0xC8};
+    assert(an == 11 && memcmp(af, expPwd, 11) == 0);
+
+    // Root password, random 0x37
+    an = JbdAuthProto::buildRootPasswordFrame(af, mac, 0x37);
+    const uint8_t expRoot[20] = {0xFF,0xAA,0x1D,0x0F,0x25,0xBA,0xAA,0x9D,0x90,0x05,
+                                 0xAE,0x9B,0x58,0x77,0x5A,0x69,0x67,0x69,0x6A,0xFC};
+    assert(an == 20 && memcmp(af, expRoot, 20) == 0);
+
+    // Auth RX parser: app key accepted, password required
+    JbdAuthProto::RxParser ap;
+    const uint8_t authResp[6] = {0xFF,0xAA,0x15,0x01,0x00,0x16};
+    bool authDone = false;
+    for (int i = 0; i < 6; i++) authDone = ap.feed(authResp[i]);
+    assert(authDone && ap.crcOk && ap.cmd == 0x15 && ap.len == 1 && ap.data[0] == 0x00);
+
+    // Auth RX parser rejects bad checksum
+    ap.reset();
+    const uint8_t badAuth[6] = {0xFF,0xAA,0x18,0x01,0x00,0x1A};
+    authDone = false;
+    for (int i = 0; i < 6; i++) authDone = ap.feed(badAuth[i]);
+    assert(authDone && !ap.crcOk);
+
     printf("jbd_protocol_test: all tests passed\n");
     return 0;
 }

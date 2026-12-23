@@ -37,6 +37,16 @@
 #define JBD_BLE_NOTIFY_UUID    "ff01"  // BMS -> ESP (notify)
 #define JBD_BLE_WRITE_UUID     "ff02"  // ESP -> BMS (write no response)
 
+// JBD BLE module authentication frames (SOF: FF AA, no 0x77 terminator).
+// Newer/older 4S JBD modules (e.g. SP04S034 V1.3) ignore DD..77 requests
+// until the FF AA app-key/password/root-password handshake succeeds.
+#define JBD_AUTH_START         0xFF
+#define JBD_AUTH_SECOND        0xAA
+#define JBD_AUTH_CMD_APP_KEY   0x15
+#define JBD_AUTH_CMD_GET_RAND  0x17
+#define JBD_AUTH_CMD_PASSWORD  0x18
+#define JBD_AUTH_CMD_ROOT_PWD  0x1D
+
 namespace JbdProto {
 
 // Big-endian payload helpers
@@ -182,3 +192,134 @@ struct RxParser {
 };
 
 } // namespace JbdProto
+
+// Authentication frame helpers (FF AA protocol)
+namespace JbdAuthProto {
+
+inline uint8_t checksum(const uint8_t* data, uint16_t len) {
+    uint8_t sum = 0;
+    for (uint16_t i = 0; i < len; i++) sum = (uint8_t)(sum + data[i]);
+    return sum;
+}
+
+inline size_t buildAppKeyFrame(uint8_t* out) {
+    out[0] = JBD_AUTH_START;
+    out[1] = JBD_AUTH_SECOND;
+    out[2] = JBD_AUTH_CMD_APP_KEY;
+    out[3] = 0x06;
+    for (int i = 0; i < 6; i++) out[4 + i] = 0x30;  // "000000"
+    out[10] = checksum(out + 2, 8);
+    return 11;
+}
+
+inline size_t buildGetRandomFrame(uint8_t* out) {
+    out[0] = JBD_AUTH_START;
+    out[1] = JBD_AUTH_SECOND;
+    out[2] = JBD_AUTH_CMD_GET_RAND;
+    out[3] = 0x00;
+    out[4] = checksum(out + 2, 2);
+    return 5;
+}
+
+inline size_t buildUserPasswordFrame(uint8_t* out, const uint8_t mac[6],
+                                     const char* password, uint8_t randomByte) {
+    out[0] = JBD_AUTH_START;
+    out[1] = JBD_AUTH_SECOND;
+    out[2] = JBD_AUTH_CMD_PASSWORD;
+    out[3] = 0x06;
+    for (int i = 0; i < 6; i++) {
+        uint8_t p = password && password[i] ? (uint8_t)password[i] : 0x30;
+        out[4 + i] = (uint8_t)(((mac[i] ^ p) + randomByte) & 0xFF);
+    }
+    out[10] = checksum(out + 2, 8);
+    return 11;
+}
+
+inline size_t buildRootPasswordFrame(uint8_t* out, const uint8_t mac[6],
+                                     uint8_t randomByte) {
+    static const uint8_t rootPwd[15] = {
+        0x4a, 0x42, 0x44, 0x62, 0x74, 0x70, 0x77, 0x64,
+        0x21, 0x40, 0x23, 0x32, 0x30, 0x32, 0x33
+    };
+    out[0] = JBD_AUTH_START;
+    out[1] = JBD_AUTH_SECOND;
+    out[2] = JBD_AUTH_CMD_ROOT_PWD;
+    out[3] = 15;
+    for (int i = 0; i < 15; i++) {
+        uint8_t macByte = (i < 6) ? mac[i] : 0x00;
+        out[4 + i] = (uint8_t)(((macByte ^ rootPwd[i]) + randomByte) & 0xFF);
+    }
+    out[4 + 15] = checksum(out + 2, 2 + 15);
+    return 20;
+}
+
+enum AuthRxState : uint8_t {
+    ARX_WAIT_START = 0,
+    ARX_WAIT_SECOND,
+    ARX_WAIT_CMD,
+    ARX_WAIT_LEN,
+    ARX_WAIT_DATA,
+    ARX_WAIT_CRC
+};
+
+struct RxParser {
+    AuthRxState state = ARX_WAIT_START;
+    uint8_t cmd = 0;
+    uint8_t len = 0;
+    uint8_t data[32]{};
+    uint8_t idx = 0;
+    bool crcOk = false;
+
+    void reset() {
+        state = ARX_WAIT_START;
+        cmd = 0;
+        len = 0;
+        idx = 0;
+        crcOk = false;
+    }
+
+    bool feed(uint8_t b) {
+        switch (state) {
+            case ARX_WAIT_START:
+                if (b == JBD_AUTH_START) state = ARX_WAIT_SECOND;
+                break;
+            case ARX_WAIT_SECOND:
+                if (b == JBD_AUTH_SECOND) state = ARX_WAIT_CMD;
+                else if (b == JBD_AUTH_START) state = ARX_WAIT_SECOND;
+                else state = ARX_WAIT_START;
+                break;
+            case ARX_WAIT_CMD:
+                cmd = b;
+                state = ARX_WAIT_LEN;
+                break;
+            case ARX_WAIT_LEN:
+                len = b;
+                if (len == 0) {
+                    state = ARX_WAIT_CRC;
+                } else if (len > sizeof(data)) {
+                    reset();
+                } else {
+                    idx = 0;
+                    state = ARX_WAIT_DATA;
+                }
+                break;
+            case ARX_WAIT_DATA:
+                data[idx++] = b;
+                if (idx >= len) state = ARX_WAIT_CRC;
+                break;
+            case ARX_WAIT_CRC: {
+                uint8_t checkBuf[2 + sizeof(data)];
+                checkBuf[0] = cmd;
+                checkBuf[1] = len;
+                memcpy(checkBuf + 2, data, len);
+                uint8_t expected = checksum(checkBuf, (uint16_t)(2 + len));
+                crcOk = (expected == b);
+                state = ARX_WAIT_START;
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+} // namespace JbdAuthProto

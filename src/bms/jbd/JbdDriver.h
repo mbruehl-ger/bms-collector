@@ -44,6 +44,11 @@ public:
         got04 = false;
         newData = false;
         parser.reset();
+        authParser.reset();
+        rxRoute = 0;
+        authProbed = false;
+        authPwdIdx = 0;
+        randomByte = 0;
     }
 
     void disconnect() override {
@@ -86,8 +91,13 @@ public:
                     state = ST_SENDING_04;
                     stateStartMs = now;
                 } else if (now - stateStartMs > 2000) {
-                    LOGLN("[JBD] >>> 0x03 TIMEOUT (no response)");
-                    handleTimeout();
+                    if (!authProbed) {
+                        LOGLN("[JBD] >>> 0x03 TIMEOUT, probing JBD auth (FF AA)");
+                        startAuthProbe();
+                    } else {
+                        LOGLN("[JBD] >>> 0x03 TIMEOUT (no response)");
+                        handleTimeout();
+                    }
                 }
                 break;
 
@@ -122,6 +132,89 @@ public:
                     LOGLN("[JBD] >>> 0x04 TIMEOUT (no response)");
                     handleTimeout();
                 }
+                break;
+
+            case ST_AUTH_SEND_APPKEY: {
+                uint8_t frame[22];
+                size_t n = JbdAuthProto::buildAppKeyFrame(frame);
+                if (ble.write(frame, n) > 0) {
+                    LOGLN("[JBD] >>> AUTH send app-key");
+                    state = ST_AUTH_WAIT_APPKEY;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    authFail("app-key write failed");
+                }
+                break;
+            }
+            case ST_AUTH_WAIT_APPKEY:
+                processRx();
+                if (state == ST_AUTH_WAIT_APPKEY && now - stateStartMs > kAuthStepTimeoutMs)
+                    authFail("app-key timeout");
+                break;
+
+            case ST_AUTH_SEND_RANDOM_USER:
+            case ST_AUTH_SEND_RANDOM_ROOT: {
+                uint8_t frame[8];
+                size_t n = JbdAuthProto::buildGetRandomFrame(frame);
+                if (ble.write(frame, n) > 0) {
+                    bool user = (state == ST_AUTH_SEND_RANDOM_USER);
+                    LOGF("[JBD] >>> AUTH send random request (%s)\n", user ? "user" : "root");
+                    state = user ? ST_AUTH_WAIT_RANDOM_USER : ST_AUTH_WAIT_RANDOM_ROOT;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    authFail("random request write failed");
+                }
+                break;
+            }
+            case ST_AUTH_WAIT_RANDOM_USER:
+            case ST_AUTH_WAIT_RANDOM_ROOT:
+                processRx();
+                if ((state == ST_AUTH_WAIT_RANDOM_USER || state == ST_AUTH_WAIT_RANDOM_ROOT) &&
+                    now - stateStartMs > kAuthStepTimeoutMs)
+                    authFail("random request timeout");
+                break;
+
+            case ST_AUTH_SEND_PWD: {
+                uint8_t mac[6] = {};
+                parseMacBytes(data.address, mac);
+                static const char* const kPasswords[] = {"123456", "123123", "000000"};
+                uint8_t frame[16];
+                size_t n = JbdAuthProto::buildUserPasswordFrame(
+                    frame, mac, kPasswords[authPwdIdx], randomByte);
+                if (ble.write(frame, n) > 0) {
+                    LOGF("[JBD] >>> AUTH send user password candidate %u/3\n",
+                         (unsigned)(authPwdIdx + 1));
+                    state = ST_AUTH_WAIT_PWD;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    authFail("password write failed");
+                }
+                break;
+            }
+            case ST_AUTH_WAIT_PWD:
+                processRx();
+                if (state == ST_AUTH_WAIT_PWD && now - stateStartMs > kAuthStepTimeoutMs)
+                    authFail("password response timeout");
+                break;
+
+            case ST_AUTH_SEND_ROOTPWD: {
+                uint8_t mac[6] = {};
+                parseMacBytes(data.address, mac);
+                uint8_t frame[24];
+                size_t n = JbdAuthProto::buildRootPasswordFrame(frame, mac, randomByte);
+                if (ble.write(frame, n) > 0) {
+                    LOGLN("[JBD] >>> AUTH send root password");
+                    state = ST_AUTH_WAIT_ROOTPWD;
+                    stateStartMs = now;
+                } else if (now - stateStartMs > 3000) {
+                    authFail("root password write failed");
+                }
+                break;
+            }
+            case ST_AUTH_WAIT_ROOTPWD:
+                processRx();
+                if (state == ST_AUTH_WAIT_ROOTPWD && now - stateStartMs > kAuthStepTimeoutMs)
+                    authFail("root password timeout");
                 break;
         }
     }
@@ -159,8 +252,21 @@ private:
         ST_SENDING_03,
         ST_AWAITING_03,
         ST_SENDING_04,
-        ST_AWAITING_04
+        ST_AWAITING_04,
+        ST_AUTH_SEND_APPKEY,
+        ST_AUTH_WAIT_APPKEY,
+        ST_AUTH_SEND_RANDOM_USER,
+        ST_AUTH_WAIT_RANDOM_USER,
+        ST_AUTH_SEND_PWD,
+        ST_AUTH_WAIT_PWD,
+        ST_AUTH_SEND_RANDOM_ROOT,
+        ST_AUTH_WAIT_RANDOM_ROOT,
+        ST_AUTH_SEND_ROOTPWD,
+        ST_AUTH_WAIT_ROOTPWD
     };
+
+    static const uint8_t kAuthPwdCount = 3;
+    static constexpr uint32_t kAuthStepTimeoutMs = 1500;
 
     void startQuery() {
         state = ST_SENDING_03;
@@ -168,27 +274,179 @@ private:
         got03 = false;
         got04 = false;
         parser.reset();
+        authParser.reset();
+        rxRoute = 0;
     }
 
     void handleTimeout() {
         state = ST_IDLE;
+        parser.reset();
+        authParser.reset();
+        rxRoute = 0;
         // Do NOT update lastDataMs here — it tracks successful data only.
         nextQueryMs = millis() + queryIntervalMs;
     }
 
+    void startAuthProbe() {
+        authProbed = true;
+        authPwdIdx = 0;
+        randomByte = 0;
+        parser.reset();
+        authParser.reset();
+        rxRoute = 0;
+        LOGLN("[JBD] >>> AUTH probe start (app-key)");
+        state = ST_AUTH_SEND_APPKEY;
+        stateStartMs = millis();
+    }
+
+    void authSuccess() {
+        LOGLN("[JBD] >>> AUTH OK, authenticated");
+        parser.reset();
+        authParser.reset();
+        rxRoute = 0;
+        got03 = false;
+        got04 = false;
+        state = ST_SENDING_03;
+        stateStartMs = millis();
+    }
+
+    void authFail(const char* reason) {
+        LOGF("[JBD] >>> AUTH FAILED: %s\n", reason);
+        handleTimeout();
+    }
+
+    void handleAuthFrame(uint8_t cmd, const uint8_t* d, uint8_t len) {
+        if (len < 1) {
+            LOGF("[JBD] >>> AUTH frame without status (cmd=0x%02X)\n", cmd);
+            return;
+        }
+        uint8_t status = d[0];
+        switch (state) {
+            case ST_AUTH_WAIT_APPKEY:
+                if (cmd != JBD_AUTH_CMD_APP_KEY) break;
+                LOGF("[JBD] >>> AUTH app-key status=0x%02X\n", status);
+                if (status == 0x00) {
+                    state = ST_AUTH_SEND_RANDOM_USER;
+                } else if (status == 0x02) {
+                    authSuccess();
+                } else {
+                    authFail("app-key rejected");
+                }
+                break;
+
+            case ST_AUTH_WAIT_RANDOM_USER:
+                if (cmd != JBD_AUTH_CMD_GET_RAND) break;
+                randomByte = status;
+                LOGF("[JBD] >>> AUTH random=0x%02X\n", randomByte);
+                state = ST_AUTH_SEND_PWD;
+                break;
+
+            case ST_AUTH_WAIT_PWD:
+                if (cmd != JBD_AUTH_CMD_PASSWORD) break;
+                if (status == 0x00) {
+                    LOGLN("[JBD] >>> AUTH user password accepted");
+                    state = ST_AUTH_SEND_RANDOM_ROOT;
+                } else {
+                    LOGF("[JBD] >>> AUTH user password rejected (candidate %u/%u)\n",
+                         (unsigned)(authPwdIdx + 1), (unsigned)kAuthPwdCount);
+                    authPwdIdx++;
+                    if (authPwdIdx < kAuthPwdCount) {
+                        LOGF("[JBD] >>> AUTH retry with candidate %u\n",
+                             (unsigned)(authPwdIdx + 1));
+                        state = ST_AUTH_SEND_APPKEY;
+                    } else {
+                        authFail("all password candidates rejected");
+                    }
+                }
+                break;
+
+            case ST_AUTH_WAIT_RANDOM_ROOT:
+                if (cmd != JBD_AUTH_CMD_GET_RAND) break;
+                randomByte = status;
+                LOGF("[JBD] >>> AUTH root random=0x%02X\n", randomByte);
+                state = ST_AUTH_SEND_ROOTPWD;
+                break;
+
+            case ST_AUTH_WAIT_ROOTPWD:
+                if (cmd != JBD_AUTH_CMD_ROOT_PWD) break;
+                if (status == 0x00) {
+                    LOGLN("[JBD] >>> AUTH root password accepted");
+                    authSuccess();
+                } else {
+                    authFail("root password rejected");
+                }
+                break;
+
+            default:
+                LOGF("[JBD] >>> AUTH unexpected frame cmd=0x%02X\n", cmd);
+                break;
+        }
+        if (state >= ST_AUTH_SEND_APPKEY && state <= ST_AUTH_WAIT_ROOTPWD) {
+            stateStartMs = millis();
+        }
+    }
+
     void processRx() {
         while (ble.available() > 0) {
-            int b = ble.read();
-            if (b < 0) break;
-            if (parser.feed((uint8_t)b) && parser.isResponse) {
-                if (parser.addr == JBD_REG_BASIC_INFO) {
-                    if (parseBasicInfo()) got03 = true;
-                } else if (parser.addr == JBD_REG_CELL_VOLTAGES) {
-                    if (parseCellVoltages()) got04 = true;
+            int bi = ble.read();
+            if (bi < 0) break;
+            uint8_t b = (uint8_t)bi;
+            if (rxRoute == 0) {
+                if (b == JBD_START_BYTE) {
+                    rxRoute = 1;
+                    parser.reset();
+                    parser.feed(b);
+                } else if (b == JBD_AUTH_START) {
+                    rxRoute = 2;
+                    authParser.reset();
+                    authParser.feed(b);
                 }
-                parser.reset();
+            } else if (rxRoute == 1) {
+                if (parser.feed(b)) {
+                    if (parser.isResponse) {
+                        if (parser.addr == JBD_REG_BASIC_INFO) {
+                            if (parseBasicInfo()) got03 = true;
+                        } else if (parser.addr == JBD_REG_CELL_VOLTAGES) {
+                            if (parseCellVoltages()) got04 = true;
+                        }
+                    }
+                    parser.reset();
+                    rxRoute = 0;
+                } else if (parser.state == JbdProto::RX_WAIT_START) {
+                    rxRoute = 0;
+                }
+            } else {
+                if (authParser.feed(b)) {
+                    if (authParser.crcOk)
+                        handleAuthFrame(authParser.cmd, authParser.data, authParser.len);
+                    authParser.reset();
+                    rxRoute = 0;
+                } else if (authParser.state == JbdAuthProto::ARX_WAIT_START) {
+                    rxRoute = 0;
+                }
             }
         }
+    }
+
+    static int hexVal(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+
+    static bool parseMacBytes(const String& mac, uint8_t out[6]) {
+        const char* p = mac.c_str();
+        int idx = 0;
+        while (*p && idx < 6) {
+            int hi = hexVal(*p++);
+            if (hi < 0) continue;
+            if (!*p) return false;
+            int lo = hexVal(*p++);
+            if (lo < 0) return false;
+            out[idx++] = (uint8_t)((hi << 4) | lo);
+        }
+        return idx == 6;
     }
 
     bool parseBasicInfo() {
@@ -283,6 +541,7 @@ private:
     }
 
     JbdProto::RxParser parser;
+    JbdAuthProto::RxParser authParser;
     BmsData data;
     State state = ST_IDLE;
     uint32_t stateStartMs = 0;
@@ -292,4 +551,8 @@ private:
     bool got03 = false;
     bool got04 = false;
     bool newData = false;
+    uint8_t rxRoute = 0;          // 0=search, 1=DD frame, 2=FF AA auth frame
+    bool authProbed = false;
+    uint8_t authPwdIdx = 0;
+    uint8_t randomByte = 0;
 };
