@@ -12,6 +12,16 @@ Of course this is AI-generated — I would not have had the time to do this by m
 
 All hardware except Neey and JBD is untested (that's what I have).
 
+## Screenshots
+
+Web UI on the running ESP32 (`Intervals` tab; network name and device MACs blurred):
+
+![BMS Collector web UI](docs/screenshots/ui-desktop.png)
+
+<p align="center">
+  <img src="docs/screenshots/ui-mobile.png" alt="BMS Collector mobile UI" width="340">
+</p>
+
 ## License
 
 This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE).
