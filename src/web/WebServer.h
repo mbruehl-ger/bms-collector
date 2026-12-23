@@ -263,7 +263,6 @@ public:
                 return;
             }
             String name = cfg.getName(mac);
-            if (name.length() == 0) name = "BMS";
             String proto = cfg.getProtocol(mac);
             if (proto.length() == 0) proto = "unknown";
             if (!collector->getRegistry().ensureDevice(mac, name, true, proto)) {
@@ -272,7 +271,7 @@ public:
             }
             cfg.addKnownMac(mac);
             cfg.setEnabled(mac, true);
-            cfg.setName(mac, name);
+            if (name.length() > 0) cfg.setName(mac, name);
             cfg.setProtocol(mac, proto);
             cfg.save();
             LOGF("[BMS] >>> MAC added: %s\n", mac.c_str());
@@ -334,7 +333,7 @@ public:
                 // Persist checked BMS so it is queried directly after reboot.
                 cfg.addKnownMac(mac);
                 cfg.setEnabled(mac, true);
-                if (d.name.length() > 0 && d.name != "BMS") cfg.setName(mac, d.name);
+                if (d.name.length() > 0) cfg.setName(mac, d.name);
                 String proto = d.protocol;
                 if (proto.length() == 0) proto = "unknown";
                 cfg.setProtocol(mac, proto);

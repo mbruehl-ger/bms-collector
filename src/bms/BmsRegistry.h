@@ -42,7 +42,6 @@ public:
             out += c;
         }
         out.trim();
-        if (out.length() == 0) out = "BMS";
         return out;
     }
 

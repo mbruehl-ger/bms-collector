@@ -372,7 +372,6 @@ private:
 
             bool enabled = Config::csvContains(enabledSet, mac);
             String name = cfg.getName(mac);
-            if (name.length() == 0) name = "BMS";
             String proto = cfg.getProtocol(mac);
             if (proto.length() == 0) proto = "jbd";
             if (registry.ensureDevice(mac, name, enabled, proto)) {

@@ -103,7 +103,8 @@ The 0x8000 pad for partitions is critical. Using 0x7000 places firmware at 0xF00
   `BP0*`/`BP1*`/`BP2*` → Seplos V2; `PC-*` → PACEEX) or service UUID
   (0xFFE0 → Neey/JK, 0xFF00 → JBD/Seplos V2, 0xFFF0 → Daly/Seplos V3/PACEEX) and
   stored per device (`jbd`, `neey`, `jk`, `daly`, `seplos`, `seplos_v2`, `pace`, `unknown`).
-  Devices without a recognizable hint stay `unknown`; when queried and recognized,
+  Devices without a recognizable hint stay `unknown`; unnamed devices are shown with
+  their MAC prefix instead of a fake `BMS` name. When queried and recognized,
   their protocol badge updates automatically (e.g. to `jbd`).
 
 ## Architecture
